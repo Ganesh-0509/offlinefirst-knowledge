@@ -6,6 +6,8 @@
 [![Built with Kiro](https://img.shields.io/badge/Built_with-Kiro-0ea5e9.svg)](https://kiro.dev)
 [![Offline-First PWA](https://img.shields.io/badge/PWA-Offline--First-f59e0b.svg)](#features-and-application-routes)
 
+![OfflineFirst Knowledge — 50 MB video to 50 KB lesson](public/og-image.png)
+
 Lessons about 1000x smaller than video, readable with no connection, tutored by an on-device AI, and passed between devices without a server.
 
 Repository: https://github.com/Ganesh-0509/offlinefirst-knowledge
