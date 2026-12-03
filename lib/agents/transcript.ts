@@ -135,7 +135,7 @@ function fallbackTranscript(topic: string): string {
 const WIKI_HOST_RE = /^(?:[a-z]{2,3}(?:-[a-z]+)?)\.(?:m\.)?wikipedia\.org$/;
 const WIKI_MAX_CHARS = 12_000;
 const WIKI_VIDEO_EQUIVALENT_BYTES = 50 * 1024 * 1024;
-const WIKI_USER_AGENT = "OfflineFirstKnowledge/0.1 (educational offline lesson generator; https://github.com/offlinefirst-knowledge)";
+const WIKI_USER_AGENT = "OfflineFirstKnowledge/0.1 (educational offline lesson generator; https://github.com/Ganesh-0509/offlinefirst-knowledge)";
 const WIKI_NOISE_SECTIONS = /^(see also|references|external links|further reading|notes|footnotes|bibliography|sources|citations|gallery|navigation menu)$/i;
 
 export interface WikipediaRef {
@@ -479,8 +479,8 @@ export async function extractTranscript(input: {
       }
     }
 
-    if (topic && !url) {
-      // Real encyclopedic content first. The scaffold is only used when Wikipedia cannot be reached or has no match.
+    if (topic) {
+      // Real encyclopedic content first (including when a YouTube URL failed and a fallback topic was supplied).
       const w = await fetchWikipediaForTopic(topic);
       if ("text" in w) {
         const r = build(`wikipedia:${w.title}`, w.title, w.text, DEFAULT_VIDEO_MS, WIKI_VIDEO_EQUIVALENT_BYTES, "wikipedia");

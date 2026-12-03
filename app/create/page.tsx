@@ -189,11 +189,19 @@ export default function CreatePage() {
           </div>
 
           <dl className="grid grid-cols-2 gap-3 md:grid-cols-4">
-            <Stat label="Source size" value={fmtBytes(report.sourceBytes)} />
+            <Stat
+              label={result.source === "wikipedia" ? "Video baseline (10m)" : result.source === "youtube" ? "Est. video size" : "Source size"}
+              value={fmtBytes(report.sourceBytes)}
+            />
             <Stat label="Package (gzip)" value={fmtKB(report.gzipBytes)} />
             <Stat label="Reduction" value={`${Math.round(report.ratio).toLocaleString()}x`} accent />
-            <Stat label="Saved at $/GB" value={`${usd(report.savingsUSD)} (${usd(report.costVideoUSD)} → ${usd(report.costPackageUSD)})`} />
+            <Stat label="Saved at $10/GB" value={`${usd(report.savingsUSD)} (${usd(report.costVideoUSD)} → ${usd(report.costPackageUSD)})`} />
           </dl>
+          {result.source === "fallback" && (
+            <p className="rounded border border-amber-lab/40 p-3 text-sm text-amber-lab">
+              Offline scaffold: Wikipedia could not be reached, so this outline uses generic study prompts rather than encyclopedia facts.
+            </p>
+          )}
           {result.overBudget && <p className="rounded border border-amber-lab/40 p-3 text-sm text-amber-lab">This bundle is over the 50 KB gzip budget{result.retriedForBudget ? " even after a tighter retry" : ""}.</p>}
           {saved === "no" && <p className="text-sm text-amber-lab">Could not save to this device. Open the lesson now; it may not persist.</p>}
           {saved === "yes" && <p className="text-sm text-lime-lab">Saved to this device. It now works offline.</p>}

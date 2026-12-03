@@ -89,12 +89,14 @@ export default function SavingsPage() {
               {bundles.map((b) => {
                 const src = b.manifest.source.originalBytes;
                 const pkg = b.manifest.gzipBytes;
+                const isBaseline = b.manifest.source.kind === "wikipedia" || b.manifest.source.ref.startsWith("sample:");
                 return (
                   <tr key={b.manifest.id} className="border-b border-obsidian-700 last:border-0">
                     <th scope="row" className="p-3 font-medium">
                       <Link href={`/lesson/${b.lesson.id}`} className="text-cyan-lab underline-offset-2 hover:underline">
                         {b.manifest.title}
                       </Link>
+                      {isBaseline && <span className="ml-2 text-xs font-normal text-ink-dim">(vs 50 MB 10-min video baseline)</span>}
                     </th>
                     <td className="p-3 font-mono">{fmtBytes(src)}</td>
                     <td className="p-3 font-mono">{fmtBytes(pkg)}</td>
