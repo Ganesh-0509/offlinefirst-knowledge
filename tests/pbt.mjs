@@ -120,7 +120,8 @@ console.log(`PBT seed=${SEED} trials=${TRIALS} (rerun with PBT_SEED=${SEED})`);
 const { buildVerifiedBundle, verifyBundle, canonicalJson, chunkCanonicalPayload, sha256Hex, CHUNK_SIZE } = await import(
   new URL("../lib/bundle-hash.ts", import.meta.url).href
 );
-const { sanitizeSvg } = await import(new URL("../lib/agents/diagram.ts", import.meta.url).href);
+const { sanitizeSvg, generateDiagrams } = await import(new URL("../lib/agents/diagram.ts", import.meta.url).href);
+const { retrieveTopSections } = await import(new URL("../lib/agents/bm25.ts", import.meta.url).href);
 const { buildCompressionReport } = await import(new URL("../lib/agents/compression.ts", import.meta.url).href);
 const { SAMPLE_BUNDLES, SAMPLE_CONTENT } = await import(new URL("../lib/sample-bundles.ts", import.meta.url).href);
 
@@ -402,6 +403,123 @@ await property("5. MCP server speaks JSON-RPC 2.0 over stdio", async () => {
   } finally {
     child.stdin.end();
     child.kill();
+  }
+  return TRIALS;
+});
+
+// ---------- Property 6: BM25 grounded retrieval ----------
+const FILLER = ["plants", "rivers", "history", "market", "energy", "planet", "orbit", "village", "garden", "bridge", "engine", "forest", "violin", "harbor", "season", "window"];
+const LETTERS = "abcdefghijklmnopqrstuvwxyz";
+/** Lowercase token that survives the tokenizer's stemming unchanged (ends in "q"). */
+function uniqueKeyword(used) {
+  for (;;) {
+    let w = "";
+    for (let i = int(5, 9); i > 0; i--) w += LETTERS[int(0, 25)];
+    w += "q";
+    if (!used.has(w) && !FILLER.includes(w)) {
+      used.add(w);
+      return w;
+    }
+  }
+}
+const fillerText = (n) => Array.from({ length: n }, () => pick(FILLER)).join(" ");
+
+await property("6. BM25 ranks the matching section ahead of unrelated distractors", async () => {
+  for (let t = 0; t < TRIALS; t++) {
+    const used = new Set();
+    const n = int(3, 8);
+    const target = int(0, n - 1);
+    const keyword = uniqueKeyword(used);
+    const inHeading = rand() < 0.3;
+    const sections = Array.from({ length: n }, (_, i) => {
+      const own = i === target ? keyword : uniqueKeyword(used); // every section has its own rare word
+      const body = `${fillerText(int(25, 45))} ${own} ${fillerText(int(5, 15))}`;
+      return {
+        id: `s${i}`,
+        heading: i === target && inHeading ? `About ${keyword}` : `Part ${pick(FILLER)}`,
+        markdown: i === target && inHeading ? fillerText(int(25, 45)) : body,
+        diagramIds: [],
+      };
+    });
+    const lesson = { id: "bm25", title: "T", objectives: [], sections, practice: [], summary: "" };
+    // Extra common filler words in the query must not outrank the rare keyword.
+    const query = `${rand() < 0.5 ? "Explain " : "What is "}${keyword.toUpperCase()} ${pick(FILLER)}?`;
+    const hits = retrieveTopSections(lesson, query, n);
+    assert.ok(hits.length >= 1, `no hits for "${query}"`);
+    assert.equal(hits[0].sectionId, `s${target}`, `expected s${target} first for "${query}", got ${hits.map((h) => h.sectionId).join(",")}`);
+    assert.ok(hits[0].matched.length >= 1);
+    for (let i = 1; i < hits.length; i++) assert.ok(hits[i - 1].score >= hits[i].score, "scores must be non-increasing");
+    // A term that appears nowhere yields no result (the tutor then says it is not in the lesson).
+    assert.deepEqual(retrieveTopSections(lesson, uniqueKeyword(used), 3), []);
+  }
+  return TRIALS;
+});
+
+// ---------- Property 7: lesson-specific SVG personalization ----------
+await property("7. Generated diagrams carry escaped lesson labels, stay under 4KB and never let XSS through", async () => {
+  const escXml = (s) => s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+  const ALLOWED = new Set("svg g rect circle ellipse line polyline polygon path text tspan defs marker linearGradient radialGradient stop title desc".split(" "));
+  const safeWord = () => {
+    let w = "";
+    for (let i = int(3, 8); i > 0; i--) w += pick([...LETTERS, ...LETTERS.toUpperCase(), "0", "7"]);
+    return w;
+  };
+  const lessonOf = (title, headings) => ({
+    id: "svg-pbt",
+    title,
+    objectives: ["Understand the topic"],
+    sections: headings.map((h, i) => ({ id: `s${i}`, heading: h, markdown: utf8String(5, 200), diagramIds: [] })),
+    practice: [],
+    summary: "",
+  });
+  const assertStructurallySafe = (svg) => {
+    assert.ok(svg.startsWith("<svg") && svg.endsWith("</svg>"));
+    assert.ok(enc.encode(svg).length < 4096, "svg must be under 4096 bytes");
+    assert.equal(sanitizeSvg(svg), svg, "svg must be sanitizer-stable");
+    assert.doesNotMatch(svg, /<script|<foreignobject|<image|<iframe|<use|<style/i);
+    for (const m of svg.matchAll(/<\/?([a-zA-Z][\w:-]*)([^>]*)>/g)) {
+      assert.ok(ALLOWED.has(m[1]), `element <${m[1]}> is not allowlisted`);
+      assert.doesNotMatch(m[2], /javascript:|data:|vbscript:/i, `script URL in attribute of <${m[1]}>`); // inert text nodes may still say "javascript:"
+      const attrs = m[2].replace(/"[^"]*"/g, "");
+      assert.doesNotMatch(attrs, /\bon[a-z]+\s*=|href/i, `unsafe attribute in <${m[1]}${m[2]}>`);
+    }
+  };
+  const HOSTILE = [
+    `<script>alert(1)</script>`,
+    `"><svg onload=alert(1)>`,
+    `</text><foreignObject><div onclick=x()>`,
+    `' onmouseover='steal()' x='`,
+    `<image href="https://evil.example/a.png"/>`,
+    `javascript:alert(1)`,
+    `&#x6A;avascript:alert(1) & <b>`,
+  ];
+  for (let t = 0; t < TRIALS; t++) {
+    // Benign: the lesson title and section headings appear (escaped) in the SVGs.
+    const title = `${safeWord()} ${safeWord()}`.slice(0, 20);
+    const headings = Array.from({ length: int(1, 4) }, () => safeWord());
+    const res = await generateDiagrams(lessonOf(title, headings));
+    assert.ok(res.ok);
+    const [concept, flow] = res.data;
+    assert.ok(concept && flow, "concept and flow diagrams are produced for benign lessons");
+    assert.ok(concept.svg.includes(escXml(title)), `concept map lacks title "${title}"`);
+    for (const h of headings) {
+      assert.ok(concept.svg.includes(escXml(h)), `concept map lacks heading "${h}"`);
+      assert.ok(flow.svg.includes(escXml(h)), `flow lacks heading "${h}"`);
+    }
+    assert.equal(res.bytes, res.data.reduce((n, d) => n + d.bytes, 0));
+    for (const d of res.data) {
+      assertStructurallySafe(d.svg);
+      assert.equal(d.bytes, enc.encode(d.svg).length);
+    }
+
+    // Hostile: payloads in the title and headings are escaped, never executable markup.
+    const payload = pick(HOSTILE);
+    const hostile = await generateDiagrams(lessonOf(`${payload}${utf8String(0, 12)}`, [payload, utf8String(1, 20), `${utf8String(1, 5)}${payload}`]));
+    assert.ok(hostile.ok);
+    for (const d of hostile.data) assertStructurallySafe(d.svg);
+    if (payload.startsWith("<script>") && hostile.data[0]) {
+      assert.ok(hostile.data[0].svg.includes("&lt;script&gt;"), "hostile title must appear escaped");
+    }
   }
   return TRIALS;
 });

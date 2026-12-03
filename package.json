@@ -11,7 +11,8 @@
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
     "test": "node tests/pbt.mjs",
-    "mcp": "node .kiro/mcp/offlinefirst-mcp.mjs"
+    "mcp": "node .kiro/mcp/offlinefirst-mcp.mjs",
+    "verify:e2e": "node tests/verify-offline.mjs"
   },
   "dependencies": {
     "@mlc-ai/web-llm": "^0.2.79",
