@@ -11,8 +11,10 @@
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
     "test": "node tests/pbt.mjs",
+    "test:unit": "node tests/p2p-and-storage.test.mjs",
     "mcp": "node .kiro/mcp/offlinefirst-mcp.mjs",
-    "verify:e2e": "node tests/verify-offline.mjs"
+    "verify:e2e": "node tests/verify-offline.mjs",
+    "verify:browser": "node tests/verify-browser-offline.mjs"
   },
   "dependencies": {
     "@mlc-ai/web-llm": "^0.2.79",
@@ -31,6 +33,7 @@
     "@types/react-dom": "^19.0.0",
     "eslint": "^9.17.0",
     "eslint-config-next": "^15.5.0",
+    "playwright-core": "^1.65.2",
     "tailwindcss": "^4.0.0",
     "typescript": "^5.7.0"
   }

@@ -23,6 +23,9 @@ jobs:
       - run: npm run typecheck
       - run: npm run lint
       - run: npm test
+      - run: npm run test:unit
       - run: npm run build
         env:
           NEXT_TELEMETRY_DISABLED: "1"
+      - run: npm run verify:e2e
+      - run: npm run verify:browser # uses the Chrome preinstalled on ubuntu-latest (/usr/bin/google-chrome)

@@ -423,6 +423,10 @@ function uniqueKeyword(used) {
   }
 }
 const fillerText = (n) => Array.from({ length: n }, () => pick(FILLER)).join(" ");
+// COMMON appears in every section body (and never in a heading), so it is genuinely common: its IDF is
+// near zero for all sections and it cannot lift one distractor above the target. A random FILLER word as
+// the query word was not guaranteed to be common; when it was rare it gave one distractor a high IDF.
+const COMMON = "lesson";
 
 await property("6. BM25 ranks the matching section ahead of unrelated distractors", async () => {
   for (let t = 0; t < TRIALS; t++) {
@@ -433,17 +437,17 @@ await property("6. BM25 ranks the matching section ahead of unrelated distractor
     const inHeading = rand() < 0.3;
     const sections = Array.from({ length: n }, (_, i) => {
       const own = i === target ? keyword : uniqueKeyword(used); // every section has its own rare word
-      const body = `${fillerText(int(25, 45))} ${own} ${fillerText(int(5, 15))}`;
+      const body = `${fillerText(int(25, 45))} ${COMMON} ${own} ${fillerText(int(5, 15))}`;
       return {
         id: `s${i}`,
         heading: i === target && inHeading ? `About ${keyword}` : `Part ${pick(FILLER)}`,
-        markdown: i === target && inHeading ? fillerText(int(25, 45)) : body,
+        markdown: i === target && inHeading ? `${fillerText(int(25, 45))} ${COMMON}` : body,
         diagramIds: [],
       };
     });
     const lesson = { id: "bm25", title: "T", objectives: [], sections, practice: [], summary: "" };
     // Extra common filler words in the query must not outrank the rare keyword.
-    const query = `${rand() < 0.5 ? "Explain " : "What is "}${keyword.toUpperCase()} ${pick(FILLER)}?`;
+    const query = `${rand() < 0.5 ? "Explain " : "What is "}${keyword.toUpperCase()} ${COMMON}?`;
     const hits = retrieveTopSections(lesson, query, n);
     assert.ok(hits.length >= 1, `no hits for "${query}"`);
     assert.equal(hits[0].sectionId, `s${target}`, `expected s${target} first for "${query}", got ${hits.map((h) => h.sectionId).join(",")}`);
