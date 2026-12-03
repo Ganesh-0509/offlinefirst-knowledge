@@ -4,6 +4,7 @@
 // browser, private mode) or fails to open, every call is served by an in-memory store for
 // the session and `getStorageMode()` reports "memory" so the UI can warn the user (R4.4).
 
+import { canonicalJson, sha256Hex } from "../bundle-hash";
 import { SAMPLE_BUNDLES } from "../sample-bundles";
 import type { Bundle, ChatMessage, PeerRecord } from "../types";
 
@@ -225,6 +226,60 @@ export async function saveBundle(bundle: Bundle): Promise<void> {
   notify();
 }
 
+/** Bytes a learner avoids downloading versus the source video. */
+function savingsOf(b: Bundle): number {
+  return Math.max(0, b.manifest.source.originalBytes - b.manifest.gzipBytes);
+}
+
+async function addSavingsOnce(be: Backend, bundle: Bundle): Promise<boolean> {
+  const markerKey = `counted:${bundle.manifest.id}`;
+  if ((await be.get<{ key: string; value: number }>("stats", markerKey)) !== undefined) {
+    return false;
+  }
+  await be.put("stats", { key: markerKey, value: 1 });
+  const bytes = savingsOf(bundle);
+  if (bytes > 0) {
+    const row = await be.get<{ key: string; value: number }>("stats", STAT_KEYS.bytesSaved);
+    await be.put("stats", { key: STAT_KEYS.bytesSaved, value: (row?.value ?? 0) + bytes });
+  }
+  return true;
+}
+
+/**
+ * Saves a bundle and records `originalBytes - gzipBytes` in `bytesSaved` at most once
+ * per manifest id on this device, so re-saving, deleting+re-seeding, or re-importing never double-counts.
+ * Returns true when the bundle was newly added.
+ */
+export async function saveBundleWithSavings(bundle: Bundle): Promise<boolean> {
+  const be = await getBackend();
+  const isNew = (await be.get<BundleRecord>("bundles", bundle.manifest.id)) === undefined;
+  await be.put("bundles", toRecord(bundle));
+  if (isNew) await addSavingsOnce(be, bundle);
+  notify();
+  return isNew;
+}
+
+/**
+ * Sets the review status. The manifest id is a hash over the whole manifest, so it is
+ * recomputed to keep `verifyBundle` valid for peers; the record moves to the new id.
+ */
+export async function updateBundleReviewStatus(id: string, status: "reviewed" | "unreviewed"): Promise<Bundle | undefined> {
+  const be = await getBackend();
+  const current = await getBundle(id);
+  if (!current) return undefined;
+  if (current.manifest.reviewStatus === status) return current;
+  const manifest = { ...current.manifest, reviewStatus: status, id: "" };
+  manifest.id = await sha256Hex(canonicalJson(manifest));
+  const next: Bundle = { ...current, manifest };
+  await be.put("bundles", toRecord(next));
+  if (current.manifest.id !== manifest.id) {
+    await be.delete("bundles", current.manifest.id);
+    await be.deleteByIndex("chunks", "bundleId", current.manifest.id);
+  }
+  notify();
+  return next;
+}
+
 /** Look up by manifest id (content hash) or by lesson id (slug used in routes). */
 export async function getBundle(id: string): Promise<Bundle | undefined> {
   const be = await getBackend();
@@ -253,7 +308,10 @@ export async function deleteBundle(id: string): Promise<void> {
 export async function seedSampleBundlesIfEmpty(): Promise<number> {
   const be = await getBackend();
   if ((await be.count("bundles")) > 0) return 0;
-  for (const b of SAMPLE_BUNDLES) await be.put("bundles", toRecord(b));
+  for (const b of SAMPLE_BUNDLES) {
+    await be.put("bundles", toRecord(b));
+    await addSavingsOnce(be, b);
+  }
   if (SAMPLE_BUNDLES.length > 0) notify();
   return SAMPLE_BUNDLES.length;
 }

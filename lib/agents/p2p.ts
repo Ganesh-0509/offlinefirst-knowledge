@@ -215,18 +215,16 @@ async function acceptBundle(candidate: unknown, start: number): Promise<AgentRes
   const bundle = parseBundle(candidate);
   if (!bundle) return fail("BAD_BUNDLE", "This is not a valid lesson bundle.");
   if (!(await verifyBundle(bundle))) return fail("VERIFY_FAILED", "Bundle hashes do not match its manifest. It was not saved.");
-  // Peer SVG is untrusted even when hashes match (the sender chose the content). Cap, then sanitize and re-measure.
+  // Peer SVG is untrusted even when hashes match (the sender chose the content). Cap and verify allowlist before accepting.
   for (const d of bundle.diagrams) {
     if (enc.encode(d.svg).length > MAX_SVG_BYTES) return fail("SVG_TOO_LARGE", `A diagram is over ${MAX_SVG_BYTES} bytes. The bundle was not saved.`);
+    if (sanitizeSvg(d.svg) !== d.svg) {
+      return fail("UNSAFE_SVG", "A diagram contains disallowed SVG markup and was rejected.");
+    }
   }
-  const diagrams = bundle.diagrams.map((d) => {
-    const svg = sanitizeSvg(d.svg);
-    return { ...d, svg, bytes: enc.encode(svg).length };
-  });
-  const safe: Bundle = { ...bundle, diagrams };
-  const bytes = enc.encode(JSON.stringify(safe)).length;
+  const bytes = enc.encode(JSON.stringify(bundle)).length;
   log("bundle-verified", bytes, start);
-  return { ok: true, data: safe, bytes };
+  return { ok: true, data: bundle, bytes };
 }
 
 export async function decodeBundleToken(token: string): Promise<AgentResult<Bundle>> {
