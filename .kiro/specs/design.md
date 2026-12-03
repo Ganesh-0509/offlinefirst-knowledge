@@ -98,6 +98,7 @@ Signaling: SDP offer/answer exchanged through BroadcastChannel (same device) or 
 | `/library` | Local lessons, availability badges, storage use |
 | `/lesson/[id]` | Reader with diagrams, practice, tutor drawer |
 | `/tutor/[id]` | Full-screen offline chat for a lesson |
+| `/mcp` | MCP and agents inspector: lists the 6 agents and 4 tools from `GET /api/mcp-tools` and runs each tool with formatted output (precached) |
 | `/share` | Send/receive via P2P, copy/paste signaling, manifest fingerprint badge, transfer progress |
 | `/savings` | Compression and cost dashboard |
 | `/api/transcript`, `/api/generate`, `/api/relay`, `/api/mcp-tools` | Server routes |
@@ -105,9 +106,9 @@ Signaling: SDP offer/answer exchanged through BroadcastChannel (same device) or 
 ### Server route contracts
 - `POST /api/transcript` `{ url?, topic?, rawText?, wikipediaTitle?, sourceKind? }` returns `AgentResult<TranscriptData>`. Only `youtube.com`, `youtu.be` and `<lang>.wikipedia.org` hosts are fetched (`INVALID_SOURCE` otherwise). If captions fail and a `topic` is given, a deterministic `source: "fallback"` transcript is returned. Without a topic the result is `NO_TRANSCRIPT`.
 - `POST /api/generate` `{ url?, title?, topic?, rawText?, wikipediaTitle?, sourceKind?, costPerGB? }` returns `{ ok: true, bundle, report, mode, source, overBudget, retriedForBudget }` or `{ ok: false, error }`. `GET` returns pipeline info. A bundle over 50KB gzipped is regenerated once with a tighter prompt, then flagged with `overBudget: true`.
-- `POST /api/relay` `{ code?, payload }` returns `{ ok, code, expiresInMs }`. `GET ?code=` returns `{ ok, payload }`. In-memory store: 100 entries, 15 min TTL, 512KB max payload, existing codes are not overwritten (409).
+- `POST /api/relay` `{ code?, payload }` returns `{ ok, code, expiresInMs, durable }`. `GET ?code=` returns `{ ok, payload }`. When `KV_REST_API_URL` + `KV_REST_API_TOKEN` (or `UPSTASH_REDIS_REST_URL` + `UPSTASH_REDIS_REST_TOKEN`) are set, payloads are stored in Redis with a 15 min TTL and `durable: true`. Otherwise an in-memory store is used (100 entries, per serverless instance) and `durable: false`; `/share` then tells the user to use the compact token or file. 512KB max payload, existing codes are not overwritten (409).
 - `GET /api/mcp-tools` lists tools and agents. `POST { tool, args }` runs `extract_transcript`, `generate_lesson_outline`, `generate_svg_diagram` (`type`: `flow`, `concept` or `bar`) or `calculate_compression`.
-- Share tokens are `KIRO1:<base64url(JSON bundle)>` via `packShareToken` and `unpackShareToken` in `lib/agents/compression.ts`. Receivers must run `verifyBundle` and `sanitizeSvg`.
+- Share tokens are `KIRO1:<base64url(JSON bundle)>` via `packShareToken` and `unpackShareToken` in `lib/agents/compression.ts`. `/share` issues compact `KIROZ:<base64url(deflate-raw JSON)>` tokens (`encodeCompactToken` in `lib/agents/p2p.ts`); `decodeBundleToken` and `parseBundleText` accept both prefixes, with inflate output capped at 4MB. Receivers must run `verifyBundle` and `sanitizeSvg`.
 
 ## 7. Compression
 `CompressionReport = { sourceBytes, packageBytes, gzipBytes, ratio, costVideoUSD, costPackageUSD, savingsUSD }`. Cost uses a configurable `$/GB` (default 10).

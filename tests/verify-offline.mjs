@@ -84,7 +84,7 @@ async function main() {
   await startServer();
   console.log(`Verifying ${BASE}\n`);
 
-  const pages = ["/", "/create", "/library", "/lesson/calculus-derivatives", "/tutor/calculus-derivatives", "/share", "/savings"];
+  const pages = ["/", "/create", "/library", "/lesson/calculus-derivatives", "/tutor/calculus-derivatives", "/share", "/savings", "/mcp"];
   for (const p of pages) {
     await check(`GET ${p} -> 200`, async () => {
       const r = await get(p);
@@ -120,7 +120,7 @@ async function main() {
     const js = await r.text();
     const shell = js.match(/const SHELL = \[([^\]]*)\]/);
     assert.ok(shell, "SHELL precache list not found");
-    for (const route of ["/", "/library", "/share", "/savings", "/create", "/manifest.json", "/icon.svg"]) {
+    for (const route of ["/", "/library", "/share", "/savings", "/create", "/mcp", "/manifest.json", "/icon.svg"]) {
       assert.ok(shell[1].includes(`"${route}"`), `SHELL does not precache ${route}`);
     }
     assert.match(js, /addEventListener\("install"/);

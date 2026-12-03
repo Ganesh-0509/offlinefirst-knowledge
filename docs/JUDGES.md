@@ -1,6 +1,6 @@
 # Judges: 60-second verification path
 
-Everything below runs locally. Steps 1 to 4 need no API key. Step 3 needs a network connection.
+**Live Deployed App:** [https://offlinefirst-knowledge.vercel.app/](https://offlinefirst-knowledge.vercel.app/) (zero-setup live preview; everything below also runs locally with no API key, except YouTube/Wikipedia ingestion which requires a network connection).
 
 Setup (about 30 seconds, Node 24 recommended):
 
@@ -48,14 +48,14 @@ Expected: tab B shows chunk progress, every chunk is checked against its SHA-256
 
 ```bash
 npm test             # 7 property-based tests, 60 randomized trials each (PBT_SEED=<n> reproduces a run)
-npm run test:unit    # 16 unit tests: P2P tokens and verification, bad-peer blacklisting, offline lesson budget, DB savings idempotency
+npm run test:unit    # 18 unit tests: P2P tokens (KIRO1/KIROZ) and verification, bad-peer blacklisting, offline lesson budget, DB savings idempotency, TeX stripping
 npm run build        # required before verify:e2e and verify:browser
 npm run verify:e2e   # starts `next start` on port 3199, checks pages, PWA files, service worker and API routes, then stops it
 npm run verify:browser # real Chrome on port 3198: airplane-mode lesson + tutor, two-tab P2P transfer, 0.5 Mbps load time
 npm run mcp          # starts the stdio MCP server (JSON-RPC 2.0); test 5 in npm test drives it
 ```
 
-`verify:e2e` checks HTTP 200 on all seven pages, `/manifest.json`, `/sw.js`, `/icon.svg` and `/og-image.svg`, confirms `/sw.js` precaches the core routes and handles `CACHE_URLS`, and exercises `/api/transcript` (topic and Wikipedia), `/api/generate`, `/api/relay` (POST then GET) and `/api/mcp-tools`. If Wikipedia is unreachable from the machine, that one check is reported as skipped, not passed.
+`verify:e2e` checks HTTP 200 on all eight pages (`/`, `/create`, `/library`, `/lesson/...`, `/tutor/...`, `/share`, `/savings`, `/mcp`), `/manifest.json`, `/sw.js`, `/icon.svg` and `/og-image.svg`, confirms `/sw.js` precaches the core routes and handles `CACHE_URLS`, and exercises `/api/transcript` (topic and Wikipedia), `/api/generate`, `/api/relay` (POST then GET) and `/api/mcp-tools`. If Wikipedia is unreachable from the machine, that one check is reported as skipped, not passed.
 
 `verify:browser` needs Chrome or Edge (set `CHROME_PATH` if it is not in a standard location). It switches the browser context to offline, reloads the lesson, checks the Markdown table, SVG diagram and the "Offline" badge, asks the tutor one question the lesson answers and one it does not, then opens two tabs on `/share` and moves a lesson between them. Last, a fresh browser profile loads the lesson on an emulated 0.5 Mbps link with 100 ms latency. Measured on the author's machine: lesson readable in about 3.2 to 3.3 s (budget 5 s). The low-end Android check (task 5.3) has not been run.
 

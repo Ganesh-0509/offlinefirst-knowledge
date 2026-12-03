@@ -63,6 +63,34 @@ await test("token round-trip keeps non-ASCII UTF-8 text intact", async () => {
   assert.ok((await decodeBundleToken(wrapped)).ok);
 });
 
+await test("compact KIROZ token round-trips, is smaller than KIRO1 and is accepted by parseBundleText", async () => {
+  const bundle = await makeBundle();
+  const z = await p2p.encodeCompactToken(bundle);
+  assert.ok(z.startsWith("KIROZ:"));
+  assert.ok(z.length < encodeBundleToken(bundle).length, "compact token must be smaller");
+  const r = await decodeBundleToken(z);
+  assert.ok(r.ok, JSON.stringify(r));
+  assert.deepEqual(r.data, bundle);
+  assert.ok((await p2p.parseBundleText(z)).ok);
+  assert.equal((await decodeBundleToken("KIROZ:AAAA")).ok, false);
+});
+
+await test("transcript: TeX blocks are stripped and json3 captions parse", async () => {
+  const t = await import(here("../lib/agents/transcript.ts"));
+  const s = t.cleanText("Energy {\\displaystyle E=mc^{2}} is conserved. Water {\\ce {H2O}} boils.");
+  assert.equal(s, "Energy is conserved. Water boils.");
+  const p = t.parseJson3Captions({ events: [{ tStartMs: 0, dDurationMs: 1000, segs: [{ utf8: "Hello " }, { utf8: "world" }] }, { tStartMs: 1000 }] });
+  assert.equal(p.text, "Hello world");
+  assert.equal(
+    t.pickCaptionTrack([
+      { baseUrl: "https://x/a", languageCode: "fr" },
+      { baseUrl: "https://x/b", languageCode: "en", kind: "asr" },
+      { baseUrl: "https://x/c", languageCode: "en" },
+    ]).baseUrl,
+    "https://x/c",
+  );
+});
+
 await test("parseBundleText accepts a token and raw bundle JSON, and isValidManifest agrees", async () => {
   const bundle = await makeBundle();
   assert.equal(isValidManifest(bundle.manifest), true);

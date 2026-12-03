@@ -25,7 +25,7 @@ Sequenced. Each task lists the requirement it satisfies. Check boxes as complete
 - [x] 3.1 BroadcastChannel transport and manifest exchange. (R6.1, R6.4)
 - [x] 3.2 WebRTC DataChannel transport with manual signaling (copy/paste `KIRO1RTC:` codes; the manifest fingerprint is an 8x8 MatrixBadge, not a QR code). (R6.1)
 - [x] 3.3 Chunk verification and peer trust. (R6.2, R6.3)
-- [x] 3.4 Fallback chain: relay, server, file import/export. (R6.5)
+- [x] 3.4 Fallback chain: relay (durable via Vercel KV / Upstash when configured), compact `KIROZ:` token, server, file import/export. (R6.5)
 - [x] 3.5 `/share` UI with progress.
 
 ## Phase 4: Offline tutor

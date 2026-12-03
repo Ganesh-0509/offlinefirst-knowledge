@@ -10,7 +10,9 @@
 
 Lessons about 1000x smaller than video, readable with no connection, tutored by an on-device AI, and passed between devices without a server.
 
-Repository: https://github.com/Ganesh-0509/offlinefirst-knowledge
+**Live App:** [https://offlinefirst-knowledge.vercel.app](https://offlinefirst-knowledge.vercel.app/) · **Repository:** [https://github.com/Ganesh-0509/offlinefirst-knowledge](https://github.com/Ganesh-0509/offlinefirst-knowledge)
+
+Try it live: [Sample Calculus Lesson](https://offlinefirst-knowledge.vercel.app/lesson/calculus-derivatives) · [Offline AI Tutor](https://offlinefirst-knowledge.vercel.app/tutor/calculus-derivatives) · [Generate from YouTube/Wiki](https://offlinefirst-knowledge.vercel.app/create) · [P2P Share](https://offlinefirst-knowledge.vercel.app/share) · [MCP Workbench](https://offlinefirst-knowledge.vercel.app/mcp)
 
 Reviewing this project? Start with [docs/JUDGES.md](docs/JUDGES.md) (60-second verification path) and [docs/KIRO_USAGE.md](docs/KIRO_USAGE.md) (how Kiro was used).
 
@@ -79,12 +81,13 @@ Design rule: the bundle is the unit of storage, transfer, verification and tutor
 | `/library` | Lessons stored on this device, import and export |
 | `/lesson/[id]` | Read a lesson with diagrams, practice problems and the tutor drawer |
 | `/tutor/[id]` | Full-screen offline tutor for one lesson |
-| `/share` | Send and receive lessons: nearby tabs, WebRTC, relay code, token, file |
+| `/share` | Send and receive lessons: nearby tabs, WebRTC, relay code, compact token, file |
 | `/savings` | Bytes and money saved compared with the source video |
-| `/api/transcript` | Server: fetch a transcript |
+| `/mcp` | Interactive MCP workbench to test all 6 agents and 4 tools visually |
+| `/api/transcript` | Server: fetch a YouTube transcript, Wikipedia article, or topic extract |
 | `/api/generate` | Server: build lesson and diagrams |
 | `/api/relay` | Server: optional relay fallback when WebRTC cannot connect |
-| `/api/mcp-tools` | Server: exposes the MCP tool set to the UI |
+| `/api/mcp-tools` | Server: JSON-RPC style tool execution endpoint behind `/mcp` |
 
 Four sample lessons (calculus, algebra, biology, computer science) ship with the app and work without any key.
 
