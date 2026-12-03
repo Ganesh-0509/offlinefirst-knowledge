@@ -4,8 +4,16 @@ import "./globals.css";
 import { Navbar } from "./components/Navbar";
 import { ServiceWorkerRegister } from "./components/ServiceWorkerRegister";
 
+const siteUrl =
+  process.env.NEXT_PUBLIC_SITE_URL ||
+  (process.env.VERCEL_PROJECT_PRODUCTION_URL
+    ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}`
+    : process.env.VERCEL_URL
+      ? `https://${process.env.VERCEL_URL}`
+      : "http://localhost:3000");
+
 export const metadata: Metadata = {
-  metadataBase: new URL(process.env.NEXT_PUBLIC_SITE_URL || "http://localhost:3000"),
+  metadataBase: new URL(siteUrl),
   title: { default: "OfflineFirst Knowledge", template: "%s | OfflineFirst Knowledge" },
   description: "50KB lessons that work offline, shared device to device, with an on-device AI tutor.",
   manifest: "/manifest.json",

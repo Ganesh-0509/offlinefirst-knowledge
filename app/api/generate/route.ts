@@ -8,7 +8,7 @@ import type { Bundle } from "@/lib/types";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
-export const maxDuration = 120;
+export const maxDuration = 60;
 
 const MAX_BODY = 300_000;
 const BUDGET_GZIP = 50 * 1024;
