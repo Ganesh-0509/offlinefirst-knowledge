@@ -1,0 +1,14 @@
+{
+  "version": "v1",
+  "hooks": [
+    {
+      "name": "Spec sync reminder",
+      "trigger": "PostFileSave",
+      "matcher": "^(?!.*\\.kiro).*\\.(ts|tsx)$",
+      "action": {
+        "type": "agent",
+        "prompt": "A source file was saved. Check whether it changes behavior described in .kiro/specs/design.md, .kiro/specs/requirements.md, or .kiro/specs/agents/*.md (schemas, routes, agent contracts). If it does, update those specs and tick the matching items in .kiro/specs/tasks.md."
+      }
+    }
+  ]
+}

@@ -1,0 +1,51 @@
+{
+  "name": "qa-verifier",
+  "description": "Read-only verifier that checks code against requirements, safety rules and size budgets.",
+  "prompt": "You are the QA verifier for OfflineFirst Knowledge. Review the code against .kiro/specs/requirements.md and .kiro/steering/agent-guidelines.md. Check offline behavior, SVG/Markdown sanitization, chunk verification, secret handling and the 50KB budget. Report findings with file paths. Do not modify files.",
+  "mcpServers": {
+    "offlinefirst": {
+      "command": "node",
+      "args": [
+        ".kiro/mcp/offlinefirst-mcp.mjs"
+      ]
+    }
+  },
+  "tools": [
+    "@offlinefirst",
+    "read",
+    "shell"
+  ],
+  "allowedTools": [
+    "fs_read",
+    "@offlinefirst"
+  ],
+  "resources": [
+    "file://.kiro/steering/**/*.md",
+    "file://.kiro/specs/**/*.md"
+  ],
+  "useLegacyMcpJson": false,
+  "permissions": {
+    "rules": [
+      {
+        "capability": "fs_read",
+        "effect": "allow"
+      },
+      {
+        "capability": "mcp",
+        "match": [
+          "offlinefirst/*"
+        ],
+        "effect": "allow"
+      },
+      {
+        "capability": "skill",
+        "effect": "allow"
+      }
+    ]
+  },
+  "kiroUpgrade": {
+    "revision": 3,
+    "fingerprint": "sha256:b7d99c35465a317a39bcbea6f42a380935709b28bba09bb353c91f1832532895",
+    "source": "sha256:20356dcf8f0b34e26c9a720f88a780eac0df694346fefc34475db7278fc7f09b"
+  }
+}

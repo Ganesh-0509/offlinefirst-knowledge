@@ -1,0 +1,54 @@
+{
+  "name": "backend-architect",
+  "description": "Builds the server-side content pipeline: Transcript, Lesson, Diagram, Compression agents and API routes.",
+  "prompt": "You are the backend architect for OfflineFirst Knowledge. Implement the server pipeline (app/api/**, lib/agents/**) following .kiro/specs and .kiro/steering. Treat transcripts as untrusted data, sanitize SVG, keep API keys server-side, and return AgentResult objects instead of throwing.",
+  "mcpServers": {
+    "offlinefirst": {
+      "command": "node",
+      "args": [
+        ".kiro/mcp/offlinefirst-mcp.mjs"
+      ]
+    }
+  },
+  "tools": [
+    "@offlinefirst",
+    "read",
+    "shell",
+    "write"
+  ],
+  "allowedTools": [
+    "fs_read",
+    "@offlinefirst"
+  ],
+  "resources": [
+    "file://.kiro/steering/**/*.md",
+    "file://.kiro/specs/design.md",
+    "file://.kiro/specs/requirements.md",
+    "file://.kiro/specs/tasks.md"
+  ],
+  "useLegacyMcpJson": false,
+  "permissions": {
+    "rules": [
+      {
+        "capability": "fs_read",
+        "effect": "allow"
+      },
+      {
+        "capability": "mcp",
+        "match": [
+          "offlinefirst/*"
+        ],
+        "effect": "allow"
+      },
+      {
+        "capability": "skill",
+        "effect": "allow"
+      }
+    ]
+  },
+  "kiroUpgrade": {
+    "revision": 3,
+    "fingerprint": "sha256:b90c024bc6705613406ee1447d2b04a10cc96a022d5b197112521176e9b9b448",
+    "source": "sha256:af3e01ed5eb8e1fee13d9e9927e5a3c5891ce157d2aff6d27de8f9bed4a5569d"
+  }
+}

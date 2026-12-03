@@ -1,0 +1,10 @@
+{
+  "mcpServers": {
+    "offlinefirst": {
+      "command": "node",
+      "args": [".kiro/mcp/offlinefirst-mcp.mjs"],
+      "env": {},
+      "disabled": false
+    }
+  }
+}

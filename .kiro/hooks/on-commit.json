@@ -1,0 +1,14 @@
+{
+  "version": "v1",
+  "hooks": [
+    {
+      "name": "Pre-commit checks",
+      "trigger": "PreToolUse",
+      "matcher": "execute_pwsh",
+      "action": {
+        "type": "command",
+        "command": "node -e \"let d='';process.stdin.on('data',c=>d+=c).on('end',()=>{try{const j=JSON.parse(d);const cmd=JSON.stringify(j.tool_input||j.toolInput||{});if(/git\\s+commit/.test(cmd)){const {spawnSync}=require('child_process');const r=spawnSync('node',['--check','.kiro/mcp/offlinefirst-mcp.mjs'],{encoding:'utf8'});if(r.status!==0){console.error(r.stderr);process.exit(2)}}}catch(e){}})\""
+      }
+    }
+  ]
+}
