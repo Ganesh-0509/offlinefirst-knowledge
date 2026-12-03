@@ -11,6 +11,7 @@ Everything referenced here is committed under [`.kiro/`](../.kiro) and can be in
 | 4 steering docs | `.kiro/steering/` | Mission, stack, architecture, agent contracts |
 | stdio MCP server | `.kiro/mcp/offlinefirst-mcp.mjs` | Four tools over JSON-RPC 2.0 |
 | Skill | `.kiro/skills/offlinefirst-bundle-contract/SKILL.md` | Bundle, chunking, SVG and budget rules |
+| Kiro Power | `powers/offlinefirst/` | Installable package: MCP wiring, bundle-contract steering, `POWER.md` |
 | Property tests | `tests/pbt.mjs` | 7 properties that guard the contracts above |
 
 ## Custom agents
@@ -43,6 +44,10 @@ Four always-on documents keep generated code consistent: `project-overview.md` (
 
 `offlinefirst-bundle-contract` records the rules that every agent must respect: canonical JSON, 16 KB SHA-256 chunks, the manifest id, the SVG allowlist and the 50 KB budget. Agents load it when they create, change or transfer bundles.
 
+## Kiro Power
+
+`powers/offlinefirst/` packages the MCP server and the bundle contract so they install as one unit: `POWER.md` (name, version 1.0.0, what it does, when to use it), `mcp.json` (runs `node .kiro/mcp/offlinefirst-mcp.mjs`), `steering/bundle-contract.md` and a `README.md`. Install it from the repository root with `kiro-cli powers install ./powers/offlinefirst`; the command reports `Installed power "offlinefirst"`. Remove it with `kiro-cli powers uninstall offlinefirst`.
+
 ## Verification: what the tests caught
 
 Property-based tests generate random lessons, labels and hostile input, and print a seed so any failure replays with `PBT_SEED=<n> npm test`.
@@ -59,6 +64,10 @@ Property-based tests generate random lessons, labels and hostile input, and prin
 
 Bug found by property 7: `sanitizeSvg` escaped `&` in attribute values on every pass, so `sanitizeSvg(sanitizeSvg(x))` differed from `sanitizeSvg(x)`. A lesson title containing a quote produced `&amp;amp;quot;` in the `aria-label` after a second pass, for example when a peer's bundle is re-sanitized on receipt. The output was safe but wrong. Fixed in `lib/agents/diagram.ts` by leaving existing entities alone, and the idempotency check now runs on every generated diagram.
 
+Property 6 flaked on a few seeds (for example `PBT_SEED=819019184` and `1519425266`). The product code was correct; the test model was wrong. The query asked about the rare keyword plus a random filler word, and nothing guaranteed that filler word was common. When it appeared in only one distractor section (and its heading), that distractor got a high IDF for it and could outrank the target. The fix makes the second query word, `lesson`, appear in every section body and never in a heading, so its IDF is near zero everywhere. Both seeds and a dozen fresh ones now pass 7/7.
+
 The same property also showed that the first version of its own assertion was too strict: the text `javascript:` inside a `<text>` node is inert, so the check now looks at attribute values and element names instead of raw substrings.
 
-`npm run verify:e2e` adds an end-to-end check against the production server, and `.github/workflows/ci.yml` runs typecheck, lint, tests and build on every push and pull request.
+`npm run test:unit` (`tests/p2p-and-storage.test.mjs`) covers `lib/agents/p2p.ts`, the offline path of `lib/agents/lesson.ts` and the in-memory path of `lib/db/index.ts`: UTF-8 token round trip, `UNSAFE_SVG` and `SVG_TOO_LARGE` rejection, `VERIFY_FAILED` on tampered chunks and manifests, a real in-process BroadcastChannel transfer, a hostile peer that serves corrupted chunks and is blacklisted, `tight: true` staying under the 25 KB gzipped text budget, and savings counted once across delete, re-import and re-seed.
+
+`npm run verify:e2e` adds an end-to-end check against the production server. `npm run verify:browser` (`tests/verify-browser-offline.mjs`) drives real Chrome with `playwright-core`: airplane-mode lesson with table and diagram, grounded and refused tutor answers, two-tab BroadcastChannel transfer, and a 0.5 Mbps load time (about 3.3 s measured). It caught a real bug the HTTP-level checks could not: the service worker cached `/tutor/<id>` and `/share` HTML but not their route JS chunks, so those pages failed to hydrate offline unless they had been opened online first (`Loading chunk ... failed`). `public/sw.js` now caches each page's script and style files with the page. `.github/workflows/ci.yml` runs typecheck, lint, both test suites, the build and both verify scripts on every push and pull request.

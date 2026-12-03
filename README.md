@@ -126,6 +126,10 @@ Three hooks in `.kiro/hooks/`:
 
 `.kiro/skills/offlinefirst-bundle-contract/SKILL.md` documents the bundle schema, 16 KB SHA-256 chunking, SVG allowlist and 50 KB budget so agents apply the same rules.
 
+### Kiro Power
+
+`powers/offlinefirst/` bundles the MCP server wiring and the bundle-contract steering as an installable Kiro Power. Install it from the repo root with `kiro-cli powers install ./powers/offlinefirst`. See [powers/offlinefirst/README.md](powers/offlinefirst/README.md).
+
 ### Property-based testing
 
 `tests/pbt.mjs` runs seven properties, 60 randomized trials each by default, with a seeded generator (`PBT_SEED` reproduces a run):
@@ -135,7 +139,7 @@ Three hooks in `.kiro/hooks/`:
 3. Compression and cost invariants: ratio above 1, non-negative savings, video cost at least package cost, and monotonic when the package shrinks.
 4. Sample bundle budget: every bundled lesson is below 50 KB gzipped and every SVG below 4 KB.
 5. MCP protocol: the server answers `initialize`, `tools/list` (four tools) and `tools/call` for three tools.
-6. BM25 grounded retrieval: the section containing the query keyword always ranks ahead of unrelated sections.
+6. BM25 grounded retrieval: the section containing the query keyword always ranks ahead of unrelated sections. The test once flaked because its second query word was picked at random and was sometimes rare, which gave one distractor a high IDF. The word is now `lesson`, present in every section body, so it is genuinely common.
 7. Diagram personalization: lesson titles and headings appear escaped in the generated SVGs, which stay under 4 KB and never carry executable markup.
 
 ## Quick Start
@@ -166,6 +170,8 @@ To test offline mode, run `npm run build && npm start`, open the app once over `
 | Command | What it does |
 | --- | --- |
 | `npm test` | Property-based tests (`tests/pbt.mjs`) |
+| `npm run test:unit` | Unit tests for P2P verification and blacklisting, offline lesson budget, and DB savings idempotency (`tests/p2p-and-storage.test.mjs`) |
+| `npm run verify:browser` | Real Chrome or Edge (`playwright-core`, set `CHROME_PATH` if needed) on port 3198: airplane-mode lesson, table, diagram and tutor, two-tab P2P transfer, and a 0.5 Mbps load time (run `npm run build` first) |
 | `npm run verify:e2e` | Starts the production server on port 3199 and checks pages, PWA files, service worker and API routes (run `npm run build` first) |
 | `npm run typecheck` | `tsc --noEmit` |
 | `npm run lint` | ESLint (flat config) |
@@ -190,7 +196,7 @@ To test offline mode, run `npm run build && npm start`, open the app once over `
 
 ## Contributing
 
-Issues and pull requests are welcome. Before opening one, run `npm test`, `npm run typecheck` and `npm run lint`. Keep lesson packages under 50 KB gzipped and update the matching spec in `.kiro/specs/` when behavior changes.
+Issues and pull requests are welcome. Before opening one, run `npm test`, `npm run test:unit`, `npm run typecheck` and `npm run lint`. Keep lesson packages under 50 KB gzipped and update the matching spec in `.kiro/specs/` when behavior changes.
 
 ## License
 

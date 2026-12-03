@@ -37,7 +37,7 @@ Sequenced. Each task lists the requirement it satisfies. Check boxes as complete
 
 ## Phase 5: Savings and polish
 - [x] 5.1 `/savings` dashboard. (R7)
-- [ ] 5.2 Lighthouse and 0.5 Mbps throttled load test. (R9.1)
+- [x] 5.2 0.5 Mbps throttled load test. (R9.1) Measured with `npm run verify:browser` (Chrome 158, CDP `Network.emulateNetworkConditions`: 62,500 B/s down and up, 100 ms latency, cache disabled, cold profile): `/lesson/calculus-derivatives` fires `load` at about 2.85 s and has its title and table visible at 3.2 to 3.3 s (about 160 KB over the wire), under the 5 s budget. Three runs: 3300, 3308, 3243 ms. A Lighthouse audit was not run.
 - [ ] 5.3 Low-end Android check. (R9.2)
 - [ ] 5.4 Demo script rehearsal: video vs 50KB, offline tutor, P2P transfer.
 
@@ -52,3 +52,6 @@ Sequenced. Each task lists the requirement it satisfies. Check boxes as complete
 - [x] 7.2 `tests/verify-offline.mjs` (`npm run verify:e2e`): pages, PWA files, service worker and API routes against `next start`.
 - [x] 7.3 GitHub Actions CI (`.github/workflows/ci.yml`).
 - [x] 7.4 `docs/JUDGES.md` and `docs/KIRO_USAGE.md`.
+- [x] 7.5 `tests/p2p-and-storage.test.mjs` (`npm run test:unit`): 16 unit tests for tokens, SVG/size/hash rejection, in-process BroadcastChannel transfer, bad-chunk blacklisting, offline `generateLesson` (including `tight: true`), and the in-memory DB (seeding, savings idempotency, review-status hash recomputation and `counted:` migration). Loads the TypeScript through `tests/ts-loader.mjs`.
+- [x] 7.6 `tests/verify-browser-offline.mjs` (`npm run verify:browser`): real Chrome via `playwright-core`. Airplane-mode lesson (table, SVG, Offline badge) and tutor (grounded answer, refusal), two-tab BroadcastChannel transfer, and the 0.5 Mbps load timing. It found that the service worker never cached route JS chunks, so `/tutor/<id>` and `/share` failed offline unless first opened online. Fixed in `public/sw.js` (`cachePage`).
+- [x] 7.7 CI runs `npm run test:unit`, `npm run verify:e2e` and `npm run verify:browser` after the build.
