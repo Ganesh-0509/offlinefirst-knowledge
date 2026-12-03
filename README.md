@@ -1,0 +1,180 @@
+# OfflineFirst Knowledge
+
+[![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
+[![Kiroween 2026](https://img.shields.io/badge/Kiroween_2026-Frankenstein-8b5cf6.svg)](https://kiroween.devpost.com)
+[![Built with Kiro](https://img.shields.io/badge/Built_with-Kiro-0ea5e9.svg)](https://kiro.dev)
+[![Offline-First PWA](https://img.shields.io/badge/PWA-Offline--First-f59e0b.svg)](#features-and-application-routes)
+
+Lessons about 1000x smaller than video, readable with no connection, tutored by an on-device AI, and passed between devices without a server.
+
+Repository: https://github.com/Ganesh-0509/offlinefirst-knowledge
+
+## Table of Contents
+
+- [Overview](#overview)
+- [The Frankenstein Architecture](#the-frankenstein-architecture)
+- [Features and Application Routes](#features-and-application-routes)
+- [The 6 Specialized Agents](#the-6-specialized-agents)
+- [How Kiro Was Used](#how-kiro-was-used)
+- [Quick Start](#quick-start)
+- [Verification and Testing](#verification-and-testing)
+- [Security and Privacy Model](#security-and-privacy-model)
+- [Contributing](#contributing)
+- [License](#license)
+
+## Overview
+
+About 2.3 billion people cannot reliably stream video. Rural links can run at 0.5 Mbps, mobile data can cost $5-10 per GB, and power cuts interrupt streaming for hours a day.
+
+| | Video lesson | OfflineFirst lesson |
+| --- | --- | --- |
+| Size | ~50 MB | ~50 KB (budget, gzipped) |
+| Cost at $10/GB | ~$0.50 | ~$0.0005 |
+| Re-read | download again | 0 KB, stored locally |
+| 100 lessons | ~$50 | ~$0.05 to $0.50 |
+
+The ratio is computed for every lesson (`sourceBytes / packageBytes`), not claimed. A lesson is a Markdown text plus a few tiny SVG diagrams. Once it is on a device it works in airplane mode, can be asked questions by a local tutor, and can be handed to a neighbour's device over WebRTC.
+
+## The Frankenstein Architecture
+
+Three dead or dismissed technologies stitched into one app.
+
+```
+Server (online, once)                    Student device (offline)
+TranscriptAgent -> LessonAgent  ------>  IndexedDB  <---- P2PAgent <--> peers
+                \-> DiagramAgent            ^   |        (BroadcastChannel,
+CompressionAgent (size report)              |   v         WebRTC, relay, file)
+                                         QAAgent (WebLLM in a Web Worker)
+```
+
+| Era | Technology | Why it died or clashed | How it is revived here |
+| --- | --- | --- | --- |
+| 1999-2001 | Napster, BitTorrent style P2P | Streaming won; decentralised chaos | Signed, versioned bundles with a manifest and SHA-256 per 16 KB chunk, moved over WebRTC DataChannel and BroadcastChannel |
+| 1950s-2001 | Textbooks and SVG | Passive text lost to video | Compact Markdown lessons, tiny sanitized SVG diagrams, practice questions, plus an interactive tutor |
+| 2026 | On-device LLMs | Data hungry | A quantized model downloads once, then answers with zero network; keyword search fallback without WebGPU |
+
+Design rule: the bundle is the unit of storage, transfer, verification and tutoring. Failure degrades one layer at a time: AI off, still readable. P2P off, server download. Server off, peers. Everything off, local library.
+
+## Features and Application Routes
+
+| Route | Purpose |
+| --- | --- |
+| `/` | Landing page and bandwidth simulator |
+| `/create` | Generate a lesson from a YouTube URL, Wikipedia title or pasted text (needs network) |
+| `/library` | Lessons stored on this device, import and export |
+| `/lesson/[id]` | Read a lesson with diagrams, practice problems and the tutor drawer |
+| `/tutor/[id]` | Full-screen offline tutor for one lesson |
+| `/share` | Send and receive lessons: nearby tabs, WebRTC, relay code, token, file |
+| `/savings` | Bytes and money saved compared with the source video |
+| `/api/transcript` | Server: fetch a transcript |
+| `/api/generate` | Server: build lesson and diagrams |
+| `/api/relay` | Server: optional relay fallback when WebRTC cannot connect |
+| `/api/mcp-tools` | Server: exposes the MCP tool set to the UI |
+
+Four sample lessons (calculus, algebra, biology, computer science) ship with the app and work without any key.
+
+## The 6 Specialized Agents
+
+| Agent | Runs | Input | Output | Source |
+| --- | --- | --- | --- | --- |
+| TranscriptAgent | server | YouTube URL or Wikipedia title | `Transcript` | `lib/agents/transcript.ts` |
+| LessonAgent | server | `Transcript` | `Lesson` | `lib/agents/lesson.ts` |
+| DiagramAgent | server | `Lesson` | `Diagram[]` (sanitized SVG) | `lib/agents/diagram.ts` |
+| CompressionAgent | server and client | bundle | `CompressionReport` | `lib/agents/compression.ts` |
+| P2PAgent | client | bundle manifest | transferred bundle | `lib/agents/p2p.ts` |
+| QAAgent | client, offline | question and `Lesson` | grounded answer | `lib/agents/qa.ts`, `qa.worker.ts`, `bm25.ts` |
+
+Every agent returns `{ ok: true, data, bytes } | { ok: false, error }` and never throws across its boundary.
+
+## How Kiro Was Used
+
+Organised around the Kiroween judging criteria. Everything below is committed under [`.kiro/`](.kiro).
+
+### Kiro CLI and custom agents
+
+Three custom agents in `.kiro/agents/*.json`, each scoped to one slice of the build and wired to the project MCP server:
+
+- `backend-architect`: the server pipeline (Transcript, Lesson, Diagram, Compression agents and API routes).
+- `frontend-builder`: the offline Next.js UI, IndexedDB layer, service worker, P2P client and WebLLM tutor.
+- `qa-verifier`: read-only reviewer that checks code against the requirements, safety rules and the 50 KB budget.
+
+### Spec-driven development
+
+`.kiro/specs/requirements.md`, `design.md` and `tasks.md` define the system, and `.kiro/specs/agents/*.md` holds one spec per agent (input, output, failure modes, fallbacks). The shared `Result` contract and the size budget were fixed in the specs before code, so the agents could be built independently and still fit together.
+
+### Steering docs
+
+Four always-on files in `.kiro/steering/`: `project-overview.md` (mission and budget), `tech-stack.md` (what may and may not be used), `frankenstein-architecture.md` (the stitch and the degradation order) and `agent-guidelines.md` (contracts, safety and fallback rules). They keep generated code consistent, for example by always sanitizing SVG and never importing client-only modules on the server.
+
+### Agent hooks
+
+Three hooks in `.kiro/hooks/`:
+
+- `on-save-typecheck`: runs `tsc --noEmit` when a `.ts` or `.tsx` file is saved.
+- `spec-sync`: after a source save, asks the agent to update the specs and tick tasks if behavior changed.
+- `on-commit`: before a `git commit`, syntax-checks the MCP server and blocks the commit if it is broken.
+
+### MCP server
+
+`.kiro/mcp/offlinefirst-mcp.mjs` is a zero-dependency stdio JSON-RPC 2.0 server registered in `.kiro/settings/mcp.json`. Its four tools (`extract_transcript`, `generate_lesson_outline`, `generate_svg_diagram`, `calculate_compression`) let Kiro prototype lesson content and compute real compression ratios while building, instead of estimating them.
+
+### Property-based testing
+
+`tests/pbt.mjs` runs five properties, 60 randomized trials each by default, with a seeded generator (`PBT_SEED` reproduces a run):
+
+1. Bundle integrity: canonical JSON is key-order independent, every 16 KB chunk matches its SHA-256, the manifest id is consistent, and changing one character of content or manifest fails verification.
+2. SVG sanitizer safety: random hostile SVG (`<script>`, `<foreignObject>`, `<image>`, `on*` handlers, `javascript:` URIs, external `url(...)`) is always stripped while valid shapes survive.
+3. Compression and cost invariants: ratio above 1, non-negative savings, video cost at least package cost, and monotonic when the package shrinks.
+4. Sample bundle budget: every bundled lesson is below 50 KB gzipped and every SVG below 4 KB.
+5. MCP protocol: the server answers `initialize`, `tools/list` (four tools) and `tools/call` for three tools.
+
+## Quick Start
+
+Requires Node.js 22.6 or newer for `npm test` (Node 24 recommended). The app itself needs Node 20 or newer.
+
+```bash
+git clone https://github.com/Ganesh-0509/offlinefirst-knowledge.git
+cd offlinefirst-knowledge
+npm install
+npm run dev
+```
+
+Open http://localhost:3000. The sample lessons work with no configuration.
+
+### Environment variables
+
+Copy `.env.example` to `.env.local`.
+
+| Variable | Required | Purpose |
+| --- | --- | --- |
+| `OPENAI_API_KEY` | No | Server-side lesson and diagram generation. Without it the LessonAgent builds a deterministic outline-only lesson. Never sent to the browser. |
+
+To test offline mode, run `npm run build && npm start`, open the app once over `localhost` or HTTPS, then switch the browser to offline.
+
+## Verification and Testing
+
+| Command | What it does |
+| --- | --- |
+| `npm test` | Property-based tests (`tests/pbt.mjs`) |
+| `npm run typecheck` | `tsc --noEmit` |
+| `npm run lint` | ESLint (flat config) |
+| `npm run build` | Production build |
+| `npm run mcp` | Start the MCP server on stdio |
+
+## Security and Privacy Model
+
+- Markdown renders with raw HTML disabled.
+- SVG is allowlisted and sanitized. Peer-supplied SVG is sanitized again and capped at 10 KB.
+- Every peer chunk is checked against its SHA-256 in the manifest. Peers that send bad data are dropped.
+- Tutor answers come from the lesson. When the lesson lacks the answer, the tutor says so.
+- Questions and chat history stay on the device. There is no telemetry.
+- API keys live only in server environment variables.
+- Generated lessons are marked unreviewed until a human approves them.
+
+## Contributing
+
+Issues and pull requests are welcome. Before opening one, run `npm test`, `npm run typecheck` and `npm run lint`. Keep lesson packages under 50 KB gzipped and update the matching spec in `.kiro/specs/` when behavior changes.
+
+## License
+
+MIT. See [LICENSE](LICENSE).
