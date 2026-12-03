@@ -50,9 +50,32 @@ export function extractVideoId(url: string): string | null {
 
 const ENTITIES: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: " " };
 
-/** Decode entities, drop markup and `[Music]`-style tags, strip control chars, collapse whitespace. */
+/** Remove MediaWiki TeX blocks such as `{\displaystyle x^{2}}` or `{\ce H2O}`, matching nested braces. */
+export function stripTexBlocks(raw: string): string {
+  const START = /\{\\(?:displaystyle|textstyle|scriptstyle|scriptscriptstyle|ce|mathrm|mathbf|mathit|mathcal|frac|begin)\b/;
+  let s = raw;
+  for (let guard = 0; guard < 5000; guard++) {
+    const m = START.exec(s);
+    if (!m) break;
+    let depth = 0;
+    let end = -1;
+    for (let i = m.index; i < s.length; i++) {
+      const ch = s[i];
+      if (ch === "{") depth++;
+      else if (ch === "}" && --depth === 0) {
+        end = i;
+        break;
+      }
+    }
+    // Unbalanced block: drop just the opening marker so the loop terminates.
+    s = end === -1 ? s.slice(0, m.index) + " " + s.slice(m.index + m[0].length) : s.slice(0, m.index) + " " + s.slice(end + 1);
+  }
+  return s;
+}
+
+/** Decode entities, drop markup, TeX blocks and `[Music]`-style tags, strip control chars, collapse whitespace. */
 export function cleanText(raw: string): string {
-  return raw
+  return stripTexBlocks(raw)
     .replace(/&(#x[0-9a-f]+|#\d+|[a-z]+);/gi, (m, e: string) => {
       if (e[0] === "#") {
         const code = e[1].toLowerCase() === "x" ? parseInt(e.slice(2), 16) : parseInt(e.slice(1), 10);
@@ -149,7 +172,7 @@ export function parseWikipediaUrl(url: string): WikipediaRef | null {
 
 /** Drop noise sections (See also, References, ...) from MediaWiki plain-text extracts and turn headings into sentences. */
 export function stripWikipediaNoise(extract: string): string {
-  const lines = extract.replace(/\r/g, "").split("\n");
+  const lines = stripTexBlocks(extract).replace(/\r/g, "").split("\n");
   const out: string[] = [];
   let skipping = false;
   for (const line of lines) {
@@ -209,11 +232,103 @@ async function fetchWikipedia(ref: WikipediaRef): Promise<WikiOk | WikiErr> {
   }
   return { error: `Could not reach Wikipedia: ${last}`, code: "NETWORK_ERROR", retryable: true };
 }
-async function fetchCaptions(videoId: string): Promise<{ text: string; durationMs: number } | { error: string; retryable: boolean }> {
+// ---------- YouTube captions ----------
+type Captions = { text: string; durationMs: number; title?: string };
+type CaptionsErr = { error: string; retryable: boolean };
+
+const ANDROID_CLIENT_VERSION = "20.10.38";
+const ANDROID_UA = `com.google.android.youtube/${ANDROID_CLIENT_VERSION} (Linux; U; Android 11) gzip`;
+
+async function fetchWithTimeout(url: string, init: RequestInit, ms = 10_000): Promise<Response> {
+  const ctl = new AbortController();
+  const timer = setTimeout(() => ctl.abort(), ms);
+  try {
+    return await fetch(url, { ...init, signal: ctl.signal });
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+interface CaptionTrack {
+  baseUrl?: string;
+  languageCode?: string;
+  kind?: string;
+}
+
+/** English manual track first, then English auto-generated (asr), then any English variant, then the first track. */
+export function pickCaptionTrack(tracks: CaptionTrack[]): CaptionTrack | null {
+  const usable = tracks.filter((t) => typeof t?.baseUrl === "string" && t.baseUrl.startsWith("https://"));
+  if (usable.length === 0) return null;
+  const lang = (t: CaptionTrack): string => (t.languageCode ?? "").toLowerCase();
+  return (
+    usable.find((t) => lang(t) === "en" && t.kind !== "asr") ??
+    usable.find((t) => lang(t) === "en") ??
+    usable.find((t) => lang(t).startsWith("en")) ??
+    usable[0]
+  );
+}
+
+/** Concatenate `events[].segs[].utf8` from a json3 caption document. */
+export function parseJson3Captions(json: unknown): { text: string; endMs: number } {
+  const events = (json as { events?: Array<{ tStartMs?: number; dDurationMs?: number; segs?: Array<{ utf8?: string }> }> } | null)?.events;
+  if (!Array.isArray(events)) return { text: "", endMs: 0 };
+  const parts: string[] = [];
+  let endMs = 0;
+  for (const ev of events) {
+    if (!Array.isArray(ev?.segs)) continue;
+    const line = ev.segs.map((s) => (typeof s?.utf8 === "string" ? s.utf8 : "")).join("");
+    if (line.trim()) parts.push(line.replace(/\n/g, " "));
+    endMs = Math.max(endMs, (ev.tStartMs ?? 0) + (ev.dDurationMs ?? 0));
+  }
+  return { text: cleanText(parts.join(" ")), endMs };
+}
+
+/** Real captions, title and duration through the YouTube Android InnerTube player endpoint. */
+async function fetchInnerTubeCaptions(videoId: string): Promise<Captions | CaptionsErr> {
+  try {
+    const res = await fetchWithTimeout("https://www.youtube.com/youtubei/v1/player?prettyPrint=false", {
+      method: "POST",
+      headers: { "content-type": "application/json", "user-agent": ANDROID_UA, "x-youtube-client-name": "3", "x-youtube-client-version": ANDROID_CLIENT_VERSION },
+      body: JSON.stringify({
+        context: { client: { clientName: "ANDROID", clientVersion: ANDROID_CLIENT_VERSION, androidSdkVersion: 30, hl: "en", gl: "US" } },
+        videoId,
+        contentCheckOk: true,
+        racyCheckOk: true,
+      }),
+    });
+    if (!res.ok) return { error: `YouTube player returned HTTP ${res.status}.`, retryable: res.status === 429 || res.status >= 500 };
+    const json = (await res.json()) as {
+      videoDetails?: { title?: string; lengthSeconds?: string | number };
+      captions?: { playerCaptionsTracklistRenderer?: { captionTracks?: CaptionTrack[] } };
+      playabilityStatus?: { status?: string; reason?: string };
+    };
+    const tracks = json?.captions?.playerCaptionsTracklistRenderer?.captionTracks;
+    const track = Array.isArray(tracks) ? pickCaptionTrack(tracks) : null;
+    if (!track?.baseUrl) {
+      const why = json?.playabilityStatus?.reason ?? "no caption tracks";
+      return { error: `Captions not available (${why}).`, retryable: false };
+    }
+    const capUrl = new URL(track.baseUrl);
+    if (!/(^|\.)youtube\.com$/.test(capUrl.hostname)) return { error: "Unexpected caption host.", retryable: false };
+    capUrl.searchParams.set("fmt", "json3");
+    const capRes = await fetchWithTimeout(capUrl.toString(), { headers: { "user-agent": ANDROID_UA } });
+    if (!capRes.ok) return { error: `Caption download returned HTTP ${capRes.status}.`, retryable: capRes.status >= 500 };
+    const parsed = parseJson3Captions(await capRes.json());
+    if (!parsed.text) return { error: "Transcript was empty.", retryable: false };
+    const lengthMs = Number(json?.videoDetails?.lengthSeconds) * 1000;
+    const durationMs = Number.isFinite(lengthMs) && lengthMs > 0 ? Math.round(lengthMs) : parsed.endMs > 0 ? parsed.endMs : DEFAULT_VIDEO_MS;
+    const title = typeof json?.videoDetails?.title === "string" ? cleanText(json.videoDetails.title).slice(0, 200) : "";
+    return { text: parsed.text, durationMs, title: title || undefined };
+  } catch (e) {
+    return { error: e instanceof Error ? e.message : String(e), retryable: true };
+  }
+}
+
+async function fetchLibraryCaptions(videoId: string, lang?: string): Promise<Captions | CaptionsErr> {
   let last = "unknown error";
-  for (let attempt = 0; attempt < 3; attempt++) {
+  for (let attempt = 0; attempt < 2; attempt++) {
     try {
-      const parts = await YoutubeTranscript.fetchTranscript(videoId);
+      const parts = await YoutubeTranscript.fetchTranscript(videoId, lang ? { lang } : undefined);
       const text = cleanText(parts.map((p) => p.text).join(" "));
       if (!text) return { error: "Transcript was empty.", retryable: false };
       // Library versions report offset/duration in either ms or s; normalize heuristically.
@@ -224,15 +339,66 @@ async function fetchCaptions(videoId: string): Promise<{ text: string; durationM
     } catch (e) {
       last = e instanceof Error ? e.message : String(e);
       // Missing or disabled captions will not change on retry.
-      if (/disabled|not available|no transcript|private|unavailable|too many/i.test(last)) {
-        return { error: last, retryable: false };
-      }
-      if (attempt < 2) await new Promise((r) => setTimeout(r, 500 * 2 ** attempt));
+      if (/disabled|not available|no transcript|private|unavailable|too many/i.test(last)) return { error: last, retryable: false };
+      if (attempt < 1) await new Promise((r) => setTimeout(r, 500));
     }
   }
   return { error: last, retryable: true };
 }
 
+/** English library fetch, then the Android InnerTube fetcher, then the library with its default language. */
+/** Real title and length for a video, used to enrich captions that came from the library. Never throws. */
+async function fetchVideoMeta(videoId: string): Promise<{ title?: string; durationMs?: number }> {
+  try {
+    const res = await fetchWithTimeout("https://www.youtube.com/youtubei/v1/player?prettyPrint=false", {
+      method: "POST",
+      headers: { "content-type": "application/json", "user-agent": ANDROID_UA },
+      body: JSON.stringify({ context: { client: { clientName: "ANDROID", clientVersion: ANDROID_CLIENT_VERSION, androidSdkVersion: 30, hl: "en", gl: "US" } }, videoId }),
+    }, 6000);
+    if (!res.ok) return {};
+    const j = (await res.json()) as { videoDetails?: { title?: string; lengthSeconds?: string | number } };
+    const ms = Number(j?.videoDetails?.lengthSeconds) * 1000;
+    const title = typeof j?.videoDetails?.title === "string" ? cleanText(j.videoDetails.title).slice(0, 200) : "";
+    return { title: title || undefined, durationMs: Number.isFinite(ms) && ms > 0 ? Math.round(ms) : undefined };
+  } catch {
+    return {};
+  }
+}
+
+async function fetchCaptions(videoId: string): Promise<Captions | CaptionsErr> {
+  const en = await fetchLibraryCaptions(videoId, "en");
+  if ("text" in en) {
+    const meta = await fetchVideoMeta(videoId);
+    return { ...en, title: meta.title, durationMs: meta.durationMs ?? en.durationMs };
+  }
+  const inner = await fetchInnerTubeCaptions(videoId);
+  if ("text" in inner) return inner;
+  const any = await fetchLibraryCaptions(videoId);
+  if ("text" in any) {
+    const meta = await fetchVideoMeta(videoId);
+    return { ...any, title: meta.title, durationMs: meta.durationMs ?? any.durationMs };
+  }
+  return { error: any.error || inner.error || en.error, retryable: en.retryable || inner.retryable || any.retryable };
+}
+
+/** Find the real Wikipedia article for a topic: exact title first, then MediaWiki search (top hit). */
+async function fetchWikipediaForTopic(topic: string): Promise<WikiOk | WikiErr> {
+  const exact = await fetchWikipedia({ lang: "en", title: topic });
+  if ("text" in exact || exact.code !== "NO_TRANSCRIPT") return exact;
+  try {
+    const api =
+      `https://en.wikipedia.org/w/api.php?action=query&list=search&srlimit=1&format=json&formatversion=2` +
+      `&srsearch=${encodeURIComponent(topic)}`;
+    const res = await fetchWithTimeout(api, { headers: { "user-agent": WIKI_USER_AGENT, accept: "application/json" } });
+    if (!res.ok) return { error: `Wikipedia search returned HTTP ${res.status}.`, code: "NETWORK_ERROR", retryable: res.status >= 500 };
+    const json = (await res.json()) as { query?: { search?: Array<{ title?: string }> } };
+    const hit = json?.query?.search?.[0]?.title;
+    if (typeof hit !== "string" || !hit) return { error: `No Wikipedia article found for "${topic}".`, code: "NO_TRANSCRIPT", retryable: false };
+    return await fetchWikipedia({ lang: "en", title: hit });
+  } catch (e) {
+    return { error: `Could not reach Wikipedia: ${e instanceof Error ? e.message : String(e)}`, code: "NETWORK_ERROR", retryable: true };
+  }
+}
 /**
  * Never throws. Order: rawText -> YouTube captions (url) -> deterministic fallback (topic,
  * or url whose captions failed). All text is treated as data.
@@ -294,7 +460,7 @@ export async function extractTranscript(input: {
       videoId = id;
       const caps = await fetchCaptions(id);
       if ("text" in caps) {
-        const title = topic || `YouTube video ${id}`;
+        const title = topic || caps.title || `YouTube video ${id}`;
         const r = build(id, title, caps.text, caps.durationMs, Math.round(caps.durationMs * BYTES_PER_MS_VIDEO), "youtube");
         log("youtube", r.ok ? r.bytes : 0, start);
         return r;
@@ -313,7 +479,19 @@ export async function extractTranscript(input: {
       }
     }
 
+    if (topic && !url) {
+      // Real encyclopedic content first. The scaffold is only used when Wikipedia cannot be reached or has no match.
+      const w = await fetchWikipediaForTopic(topic);
+      if ("text" in w) {
+        const r = build(`wikipedia:${w.title}`, w.title, w.text, DEFAULT_VIDEO_MS, WIKI_VIDEO_EQUIVALENT_BYTES, "wikipedia");
+        log("wikipedia-topic", r.ok ? r.bytes : 0, start);
+        return r;
+      }
+      log(`wikipedia-topic-failed:${w.error.slice(0, 60)}`, 0, start);
+    }
+
     if (topic) {
+      // Offline scaffold: generic study prompts, not facts about the topic. Marked source "fallback".
       const r = build(
         videoId || "fallback",
         topic,
