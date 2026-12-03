@@ -7,7 +7,7 @@ export interface TranscriptData {
   text: string;
   wordCount: number;
   durationMs: number;
-  /** Source size in bytes. An estimate (50MB per 10 min of video) unless the source is raw text. */
+  /** Source size in bytes. An estimate (50MB per 10 min of video; a flat 50MB video-equivalent for Wikipedia) unless the source is raw text. */
   originalBytes: number;
   source: "youtube" | "wikipedia" | "text" | "fallback";
 }
@@ -108,6 +108,107 @@ function fallbackTranscript(topic: string): string {
   ].join(" ");
 }
 
+// ---------- Wikipedia ----------
+const WIKI_HOST_RE = /^(?:[a-z]{2,3}(?:-[a-z]+)?)\.(?:m\.)?wikipedia\.org$/;
+const WIKI_MAX_CHARS = 12_000;
+const WIKI_VIDEO_EQUIVALENT_BYTES = 50 * 1024 * 1024;
+const WIKI_USER_AGENT = "OfflineFirstKnowledge/0.1 (educational offline lesson generator; https://github.com/offlinefirst-knowledge)";
+const WIKI_NOISE_SECTIONS = /^(see also|references|external links|further reading|notes|footnotes|bibliography|sources|citations|gallery|navigation menu)$/i;
+
+export interface WikipediaRef {
+  lang: string;
+  title: string;
+}
+
+/** Returns the language and page title for an `https://<lang>.wikipedia.org/wiki/<Title>` URL. Other hosts return null. */
+export function parseWikipediaUrl(url: string): WikipediaRef | null {
+  if (typeof url !== "string") return null;
+  let u: URL;
+  try {
+    u = new URL(url.trim());
+  } catch {
+    return null;
+  }
+  if (u.protocol !== "https:" && u.protocol !== "http:") return null;
+  const host = u.hostname.toLowerCase();
+  if (!WIKI_HOST_RE.test(host)) return null;
+  const lang = host.split(".")[0];
+  let title = "";
+  if (u.pathname.startsWith("/wiki/")) {
+    try {
+      title = decodeURIComponent(u.pathname.slice(6));
+    } catch {
+      return null;
+    }
+  } else if (u.pathname === "/w/index.php") {
+    title = u.searchParams.get("title") ?? "";
+  }
+  title = title.replace(/_/g, " ").trim().slice(0, 200);
+  return title ? { lang, title } : null;
+}
+
+/** Drop noise sections (See also, References, ...) from MediaWiki plain-text extracts and turn headings into sentences. */
+export function stripWikipediaNoise(extract: string): string {
+  const lines = extract.replace(/\r/g, "").split("\n");
+  const out: string[] = [];
+  let skipping = false;
+  for (const line of lines) {
+    const h = line.match(/^\s*(={2,6})\s*(.+?)\s*\1\s*$/);
+    if (h) {
+      skipping = WIKI_NOISE_SECTIONS.test(h[2]);
+      if (!skipping) out.push(`${h[2]}.`);
+      continue;
+    }
+    if (!skipping) out.push(line);
+  }
+  return out.join("\n");
+}
+
+function capAtSentence(text: string, max: number): string {
+  if (text.length <= max) return text;
+  const cut = text.slice(0, max);
+  const end = Math.max(cut.lastIndexOf(". "), cut.lastIndexOf("? "), cut.lastIndexOf("! "));
+  return end > max * 0.5 ? cut.slice(0, end + 1) : cut;
+}
+
+type WikiOk = { title: string; text: string; lang: string };
+type WikiErr = { error: string; code: "NO_TRANSCRIPT" | "NETWORK_ERROR"; retryable: boolean };
+
+async function fetchWikipedia(ref: WikipediaRef): Promise<WikiOk | WikiErr> {
+  const api =
+    `https://${ref.lang}.wikipedia.org/w/api.php?action=query&prop=extracts&explaintext=1&exlimit=1&redirects=1` +
+    `&format=json&formatversion=2&titles=${encodeURIComponent(ref.title)}`;
+  let last = "unknown error";
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const ctl = new AbortController();
+    const timer = setTimeout(() => ctl.abort(), 10_000);
+    try {
+      const res = await fetch(api, { headers: { "user-agent": WIKI_USER_AGENT, accept: "application/json" }, signal: ctl.signal });
+      if (res.status === 429 || res.status >= 500) {
+        last = `Wikipedia returned HTTP ${res.status}.`;
+      } else if (!res.ok) {
+        return { error: `Wikipedia returned HTTP ${res.status}.`, code: "NETWORK_ERROR", retryable: false };
+      } else {
+        const json = (await res.json()) as { query?: { pages?: Array<{ title?: string; missing?: boolean; invalid?: boolean; extract?: string }> } };
+        const page = json?.query?.pages?.[0];
+        if (!page || page.missing || page.invalid || typeof page.extract !== "string") {
+          return { error: `No Wikipedia article found for "${ref.title}".`, code: "NO_TRANSCRIPT", retryable: false };
+        }
+        const text = cleanText(stripWikipediaNoise(page.extract).replace(/\n+/g, " "));
+        if (text.length < 40) {
+          return { error: `The Wikipedia article "${page.title ?? ref.title}" has no usable text.`, code: "NO_TRANSCRIPT", retryable: false };
+        }
+        return { title: typeof page.title === "string" ? page.title : ref.title, text: capAtSentence(text, WIKI_MAX_CHARS), lang: ref.lang };
+      }
+    } catch (e) {
+      last = e instanceof Error ? e.message : String(e);
+    } finally {
+      clearTimeout(timer);
+    }
+    if (attempt < 2) await new Promise((r) => setTimeout(r, 500 * 2 ** attempt));
+  }
+  return { error: `Could not reach Wikipedia: ${last}`, code: "NETWORK_ERROR", retryable: true };
+}
 async function fetchCaptions(videoId: string): Promise<{ text: string; durationMs: number } | { error: string; retryable: boolean }> {
   let last = "unknown error";
   for (let attempt = 0; attempt < 3; attempt++) {
@@ -140,12 +241,23 @@ export async function extractTranscript(input: {
   url?: string;
   topic?: string;
   rawText?: string;
+  wikipediaTitle?: string;
+  sourceKind?: string;
 }): Promise<AgentResult<TranscriptData>> {
   const start = Date.now();
   try {
     const rawText = typeof input?.rawText === "string" ? cleanText(input.rawText) : "";
     const topic = typeof input?.topic === "string" ? cleanText(input.topic).slice(0, MAX_TOPIC_CHARS) : "";
     const url = typeof input?.url === "string" ? input.url.trim() : "";
+    const wikiTitle = typeof input?.wikipediaTitle === "string" ? cleanText(input.wikipediaTitle).slice(0, 200) : "";
+    const wantsWiki = input?.sourceKind === "wikipedia";
+    const wikiRef: WikipediaRef | null = wikiTitle
+      ? { lang: "en", title: wikiTitle }
+      : url
+        ? parseWikipediaUrl(url)
+        : wantsWiki && topic
+          ? { lang: "en", title: topic }
+          : null;
 
     if (rawText.length >= 20) {
       const title = topic || rawText.split(/(?<=[.!?])\s/)[0].slice(0, 80);
@@ -155,13 +267,28 @@ export async function extractTranscript(input: {
       return r;
     }
 
+    if (wikiRef) {
+      const w = await fetchWikipedia(wikiRef);
+      if ("text" in w) {
+        const r = build(`wikipedia:${w.title}`, w.title, w.text, DEFAULT_VIDEO_MS, WIKI_VIDEO_EQUIVALENT_BYTES, "wikipedia");
+        log("wikipedia", r.ok ? r.bytes : 0, start);
+        return r;
+      }
+      log(`wikipedia-failed:${w.error.slice(0, 60)}`, 0, start);
+      if (!topic || topic === wikiRef.title) {
+        return { ok: false, error: { code: w.code, message: `${w.error} Paste the text instead.`, retryable: w.retryable } };
+      }
+      const r = build("fallback", topic, fallbackTranscript(topic), DEFAULT_VIDEO_MS, Math.round(DEFAULT_VIDEO_MS * BYTES_PER_MS_VIDEO), "fallback");
+      log("fallback", r.ok ? r.bytes : 0, start);
+      return r;
+    }
     let videoId = "";
     if (url) {
       const id = extractVideoId(url);
       if (!id) {
         return {
           ok: false,
-          error: { code: "INVALID_SOURCE", message: "Expected a youtube.com or youtu.be URL or an 11-character video ID.", retryable: false },
+          error: { code: "INVALID_SOURCE", message: "Expected a youtube.com, youtu.be or wikipedia.org URL, or an 11-character video ID.", retryable: false },
         };
       }
       videoId = id;

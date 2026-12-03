@@ -19,7 +19,13 @@ export async function POST(req: Request): Promise<NextResponse> {
       return NextResponse.json({ ok: false, error: { code: "INVALID_INPUT", message: "Body must be JSON.", retryable: false } }, { status: 400 });
     }
     const s = (v: unknown): string | undefined => (typeof v === "string" ? v : undefined);
-    const result = await extractTranscript({ url: s(body?.url), topic: s(body?.topic), rawText: s(body?.rawText) });
+    const result = await extractTranscript({
+      url: s(body?.url),
+      topic: s(body?.topic),
+      rawText: s(body?.rawText),
+      wikipediaTitle: s(body?.wikipediaTitle),
+      sourceKind: s(body?.sourceKind),
+    });
     const status = result.ok ? 200 : result.error.code === "NO_TRANSCRIPT" ? 404 : result.error.code === "INTERNAL" ? 500 : 400;
     return NextResponse.json(result, { status });
   } catch {

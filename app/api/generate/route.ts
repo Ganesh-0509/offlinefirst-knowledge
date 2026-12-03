@@ -21,7 +21,7 @@ export async function GET(): Promise<NextResponse> {
     ok: true,
     pipeline: ["transcript", "lesson", "diagram", "bundle", "compression"],
     method: "POST",
-    body: { url: "string?", title: "string?", topic: "string?", rawText: "string?", costPerGB: "number? (default 10)" },
+    body: { url: "string?", title: "string?", topic: "string?", rawText: "string?", wikipediaTitle: "string?", sourceKind: "\"wikipedia\"?", costPerGB: "number? (default 10)" },
     budgetGzipBytes: BUDGET_GZIP,
     aiEnabled: Boolean(process.env.OPENAI_API_KEY),
   });
@@ -40,7 +40,13 @@ export async function POST(req: Request): Promise<NextResponse> {
     const s = (v: unknown): string | undefined => (typeof v === "string" ? v : undefined);
     const costPerGB = typeof body?.costPerGB === "number" && Number.isFinite(body.costPerGB) && body.costPerGB >= 0 ? body.costPerGB : 10;
 
-    const t = await extractTranscript({ url: s(body?.url), topic: s(body?.topic), rawText: s(body?.rawText) });
+    const t = await extractTranscript({
+      url: s(body?.url),
+      topic: s(body?.topic),
+      rawText: s(body?.rawText),
+      wikipediaTitle: s(body?.wikipediaTitle),
+      sourceKind: s(body?.sourceKind),
+    });
     if (!t.ok) {
       return NextResponse.json(t, { status: t.error.code === "NO_TRANSCRIPT" ? 404 : t.error.code === "INTERNAL" ? 500 : 400 });
     }

@@ -24,7 +24,8 @@ const TAG_RE = /<(\/?)([a-zA-Z][\w:-]*)((?:\s+[\w:-]+(?:\s*=\s*(?:"[^"]*"|'[^']*
 const ATTR_RE = /([\w:-]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+)))?/g;
 
 const escText = (s: string): string => s.replace(/&(?!(?:amp|lt|gt|quot|apos|#\d+);)/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
-const escAttr = (s: string): string => s.replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;");
+// Keep existing entities as they are so sanitizing twice gives the same output (idempotent).
+const escAttr = (s: string): string => s.replace(/&(?!(?:amp|lt|gt|quot|apos);)/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;");
 const escXml = (s: string): string => s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c] as string);
 
 function safeAttrValue(name: string, value: string): boolean {
@@ -108,6 +109,11 @@ function trunc(s: string, n: number): string {
   return t.length > n ? `${t.slice(0, n - 1)}…` : t;
 }
 
+function objectivesDesc(lesson: Lesson): string {
+  const o = lesson.objectives.slice(0, 3).map((x) => trunc(x, 80)).filter(Boolean);
+  return o.length ? ` Objectives: ${o.join("; ")}.` : "";
+}
+
 function labelsFor(lesson: Lesson, n: number): string[] {
   const l = lesson.sections.map((s) => trunc(s.heading, 16)).filter(Boolean);
   return (l.length ? l : [trunc(lesson.title, 16)]).slice(0, n);
@@ -130,7 +136,7 @@ function conceptSvg(lesson: Lesson): string {
     body += `<rect x="${x}" y="${y}" width="100" height="30" rx="6" fill="#e0f2fe" stroke="#0369a1"/>`;
     body += `<text x="${cx}" y="${y + 19}" text-anchor="middle" fill="#0c4a6e" font-size="11">${escXml(l)}</text>`;
   });
-  return OPEN(`Concept map: ${trunc(lesson.title, 40)}`, `Main topic with related sections: ${labels.join(", ")}`) + body + "</svg>";
+  return OPEN(`Concept map: ${trunc(lesson.title, 40)}`, `Main topic with related sections: ${labels.join(", ")}.${objectivesDesc(lesson)}`) + body + "</svg>";
 }
 
 function flowSvg(lesson: Lesson): string {
@@ -147,21 +153,62 @@ function flowSvg(lesson: Lesson): string {
     if (i < n - 1) body += `<path d="M${x + bw} 120h${gap}" stroke="#0369a1" stroke-width="1.5" marker-end="url(#a)"/>`;
   });
   body += `<text x="200" y="40" text-anchor="middle" font-weight="bold" fill="#0f172a">${escXml(trunc(lesson.title, 36))}: steps</text>`;
-  return OPEN(`Flow: ${trunc(lesson.title, 40)}`, `Sequence of lesson sections: ${labels.join(", ")}`) + body + "</svg>";
+  return OPEN(`Flow: ${trunc(lesson.title, 40)}`, `Sequence of lesson sections: ${labels.join(", ")}.${objectivesDesc(lesson)}`) + body + "</svg>";
 }
 
 /** Illustrative size comparison using the project budget (about 50 MB video vs at most 50 KB lesson), log-scaled. */
 function savingsSvg(lesson: Lesson): string {
+  const secs = lesson.sections.length;
+  const objs = lesson.objectives.length;
   const body =
-    `<text x="200" y="30" text-anchor="middle" font-weight="bold" fill="#0f172a">Data use (log scale)</text>` +
+    `<text x="200" y="30" text-anchor="middle" font-weight="bold" fill="#0f172a">${escXml(trunc(lesson.title, 32))}</text>` +
+    `<text x="200" y="48" text-anchor="middle" fill="#475569" font-size="11">Data use (log scale)</text>` +
     `<rect x="40" y="70" width="320" height="40" fill="#fecaca" stroke="#b91c1c"/>` +
     `<text x="50" y="95" fill="#7f1d1d">Video ~50 MB</text>` +
     `<rect x="40" y="140" width="107" height="40" fill="#bbf7d0" stroke="#15803d"/>` +
-    `<text x="50" y="165" fill="#14532d">Lesson ≤ 50 KB</text>` +
-    `<text x="200" y="215" text-anchor="middle" fill="#475569" font-size="11">${escXml(trunc(lesson.title, 40))}: about 1000x smaller</text>`;
-  return OPEN("Data savings", "Typical video size compared with the lesson package budget") + body + "</svg>";
+    `<text x="50" y="165" fill="#14532d">Lesson = 50 KB</text>` +
+    `<text x="200" y="215" text-anchor="middle" fill="#475569" font-size="11">${secs} section${secs === 1 ? "" : "s"}, ${objs} objective${objs === 1 ? "" : "s"}: about 1000x smaller</text>`;
+  return OPEN(`Data savings: ${trunc(lesson.title, 40)}`, "Typical video size compared with the lesson package budget") + body + "</svg>";
 }
 
+/** Bar chart of the lesson sections. Bar height follows each section's text length (relative, not absolute). */
+function barSvg(lesson: Lesson): string {
+  const secs = lesson.sections.slice(0, 6);
+  const labels = labelsFor(lesson, 6);
+  const sizes = secs.length ? secs.map((s) => Math.max(1, s.markdown.length)) : [1];
+  const max = Math.max(...sizes);
+  const n = labels.length;
+  const bw = Math.floor(340 / n) - 8;
+  let body = `<text x="200" y="24" text-anchor="middle" font-weight="bold" fill="#0f172a">${escXml(trunc(lesson.title, 36))}: section sizes</text>`;
+  labels.forEach((l, i) => {
+    const h = secs.length ? Math.max(12, Math.round((sizes[i] / max) * 140)) : 60;
+    const x = 30 + i * (bw + 8);
+    body += `<rect x="${x}" y="${200 - h}" width="${bw}" height="${h}" fill="#bae6fd" stroke="#0369a1"/>`;
+    body += `<text x="${x + bw / 2}" y="216" text-anchor="middle" fill="#0c4a6e" font-size="9">${escXml(trunc(l, 9))}</text>`;
+  });
+  body += `<path d="M25 200H390M25 200V35" stroke="#334155" fill="none"/>`;
+  return OPEN(`Bar chart: ${trunc(lesson.title, 40)}`, `Relative length of sections: ${labels.join(", ")}`) + body + "</svg>";
+}
+
+export type DiagramType = "flow" | "concept" | "bar";
+
+/** Build one lesson-specific diagram of the given type. Returns null when it fails sanitization or the 4KB cap. Never throws. */
+export function buildDiagram(type: DiagramType, lesson: Lesson): Diagram | null {
+  try {
+    switch (type) {
+      case "concept":
+        return finalize("diag-concept", `Concept map of ${lesson.title}`, conceptSvg(lesson));
+      case "flow":
+        return finalize("diag-flow", `Sequence of ideas in ${lesson.title}`, flowSvg(lesson));
+      case "bar":
+        return finalize("diag-bar", `Section sizes in ${lesson.title}`, barSvg(lesson));
+      default:
+        return null;
+    }
+  } catch {
+    return null;
+  }
+}
 function finalize(id: string, caption: string, raw: string): Diagram | null {
   const svg = sanitizeSvg(raw);
   const bytes = new TextEncoder().encode(svg).length;
@@ -176,7 +223,7 @@ export async function generateDiagrams(lesson: Lesson): Promise<AgentResult<Diag
     const candidates: Array<[string, string, () => string]> = [
       ["diag-concept", `Concept map of ${lesson.title}`, () => conceptSvg(lesson)],
       ["diag-flow", `Sequence of ideas in ${lesson.title}`, () => flowSvg(lesson)],
-      ["diag-savings", "Why a text lesson is far smaller than video", () => savingsSvg(lesson)],
+      ["diag-savings", `Why the ${lesson.title} lesson is far smaller than video`, () => savingsSvg(lesson)],
     ];
     const diagrams: Diagram[] = [];
     for (const [id, caption, make] of candidates) {

@@ -1,16 +1,16 @@
 import { NextResponse } from "next/server";
 import { extractTranscript } from "@/lib/agents/transcript";
 import { synthesizeLesson } from "@/lib/agents/lesson";
-import { generateDiagrams } from "@/lib/agents/diagram";
+import { buildDiagram, type DiagramType } from "@/lib/agents/diagram";
 import type { Lesson } from "@/lib/types";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 const TOOLS = [
-  { name: "extract_transcript", description: "Fetch a YouTube transcript (url) or normalize pasted text (rawText).", args: { url: "string?", rawText: "string?", topic: "string?" } },
+  { name: "extract_transcript", description: "Fetch a YouTube transcript or Wikipedia article (url or wikipediaTitle), or normalize pasted text (rawText).", args: { url: "string?", wikipediaTitle: "string?", rawText: "string?", topic: "string?" } },
   { name: "generate_lesson_outline", description: "Deterministic (no AI) lesson from text.", args: { text: "string", title: "string?" } },
-  { name: "generate_svg_diagram", description: "Sanitized SVG diagram from a title and labels.", args: { title: "string", labels: "string[1-8]", type: "'flow' | 'concept'?" } },
+  { name: "generate_svg_diagram", description: "Sanitized SVG diagram from a title and labels.", args: { title: "string", labels: "string[1-8]", type: "'flow' | 'concept' | 'bar'?" } },
   { name: "calculate_compression", description: "Reduction ratio and cost between a source and a package.", args: { sourceBytes: "number", packageBytes: "number", gzipBytes: "number?", pricePerGB: "number?", lessons: "number?" } },
 ] as const;
 
@@ -47,7 +47,7 @@ export async function POST(req: Request): Promise<NextResponse> {
 
     switch (body?.tool) {
       case "extract_transcript": {
-        const r = await extractTranscript({ url: s(args.url), topic: s(args.topic), rawText: s(args.rawText) });
+        const r = await extractTranscript({ url: s(args.url), topic: s(args.topic), rawText: s(args.rawText), wikipediaTitle: s(args.wikipediaTitle) });
         return NextResponse.json(r, { status: r.ok ? 200 : 400 });
       }
       case "generate_lesson_outline": {
@@ -64,7 +64,7 @@ export async function POST(req: Request): Promise<NextResponse> {
           return bad("`labels` must be an array of 1-8 strings.");
         }
         const type = args.type === undefined ? "flow" : args.type;
-        if (type !== "flow" && type !== "concept") return bad("`type` must be 'flow' or 'concept'.");
+        if (type !== "flow" && type !== "concept" && type !== "bar") return bad("`type` must be 'flow', 'concept' or 'bar'.");
         const lesson: Lesson = {
           id: "adhoc",
           title: title.slice(0, 80),
@@ -73,9 +73,7 @@ export async function POST(req: Request): Promise<NextResponse> {
           practice: [],
           summary: "",
         };
-        const r = await generateDiagrams(lesson);
-        if (!r.ok) return NextResponse.json(r, { status: 500 });
-        const d = r.data.find((x) => x.id === (type === "flow" ? "diag-flow" : "diag-concept"));
+        const d = buildDiagram(type as DiagramType, lesson);
         if (!d) return NextResponse.json({ ok: false, error: { code: "UNSAFE_OR_TOO_LARGE", message: "Diagram omitted.", retryable: false } }, { status: 422 });
         return NextResponse.json({ ok: true, data: d, bytes: d.bytes });
       }
