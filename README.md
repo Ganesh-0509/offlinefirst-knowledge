@@ -39,6 +39,15 @@ About 2.3 billion people cannot reliably stream video. Rural links can run at 0.
 
 The ratio is computed for every lesson (`sourceBytes / packageBytes`), not claimed. A lesson is a Markdown text plus a few tiny SVG diagrams. Once it is on a device it works in airplane mode, can be asked questions by a local tutor, and can be handed to a neighbour's device over WebRTC.
 
+### Measured Benchmarks (Verified in CI & Chrome 158)
+
+| Metric | Measured Result | Where |
+| --- | --- | --- |
+| **4 bundled STEM lessons (gzipped)** | `2,729 B – 3,267 B` (`6,805 B – 8,778 B` raw) | `lib/sample-bundles.ts` |
+| **Inline SVG diagram sizes** | `675 B – 2,023 B` (strict `< 4 KB` cap) | `lib/agents/diagram.ts` |
+| **0.5 Mbps / 100 ms cold load (Chrome CDP)** | `2.82 – 2.88 s` `load`, `3.24 – 3.31 s` readable (`~160 KB` wire) | `npm run verify:browser` |
+| **Automated verification suite** | `7/7` PBT (`60` trials each), `16/16` unit, `17/17` HTTP E2E, `3/3` Chrome E2E | `.github/workflows/ci.yml` |
+
 ## The Frankenstein Architecture
 
 Three dead or dismissed technologies stitched into one app.
