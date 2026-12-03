@@ -14,7 +14,7 @@ export function SvgDiagramCard({ diagram }: { diagram: Diagram }) {
       <div className="flex min-h-40 items-center justify-center bg-obsidian-900 p-3">
         {src ? (
           // eslint-disable-next-line @next/next/no-img-element
-          <img src={src} alt={diagram.caption} className="max-h-72 w-full object-contain" loading="lazy" />
+          <img src={src} alt={diagram.caption} className="max-h-72 w-full object-contain" decoding="async" />
         ) : (
           <p className="text-sm text-ink-dim">Diagram unavailable. Description: {diagram.caption}</p>
         )}

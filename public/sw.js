@@ -5,12 +5,12 @@
  * - Never touches /api/*, non-GET requests, RSC data requests or cross-origin requests (WebLLM manages its own cache).
  * Lesson content itself lives in IndexedDB; /lesson/[id] and /tutor/[id] are one client-rendered shell each.
  */
-const VERSION = "v2";
+const VERSION = "v3";
 const SHELL_CACHE = `offlinefirst-shell-${VERSION}`;
 const PAGES_CACHE = `offlinefirst-pages-${VERSION}`;
 const STATIC_CACHE = `offlinefirst-static-${VERSION}`;
 const KEEP = [SHELL_CACHE, PAGES_CACHE, STATIC_CACHE];
-const SHELL = ["/", "/library", "/share", "/savings", "/create", "/manifest.json", "/icon.svg"];
+const SHELL = ["/", "/library", "/share", "/savings", "/create", "/mcp", "/manifest.json", "/icon.svg"];
 
 // A page cached on its own is useless offline without its route chunk. Read the script/style URLs out of the
 // page HTML and put them in the static cache, so a route that was never opened online still hydrates.

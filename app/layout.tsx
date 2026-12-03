@@ -10,7 +10,7 @@ const siteUrl =
     ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}`
     : process.env.VERCEL_URL
       ? `https://${process.env.VERCEL_URL}`
-      : "http://localhost:3000");
+      : "https://offlinefirst-knowledge.vercel.app");
 
 export const metadata: Metadata = {
   metadataBase: new URL(siteUrl),
@@ -57,7 +57,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
         <footer className="border-t border-obsidian-600 px-4 py-6 text-center text-xs text-ink-dim">
           <p>
             Lessons are AI-assisted and unreviewed until a human approves them. Chats stay on your device.{" "}
-            <a href="/api/mcp-tools" className="text-cyan-lab underline underline-offset-2">
+            <a href="/mcp" className="text-cyan-lab underline underline-offset-2">
               MCP tools
             </a>
           </p>

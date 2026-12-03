@@ -95,7 +95,7 @@ export default function HomePage() {
               {t}
             </code>
           ))}
-          <a href="/api/mcp-tools" className="ml-auto inline-flex items-center gap-1 text-sm text-cyan-lab underline underline-offset-2">
+          <a href="/mcp" className="ml-auto inline-flex items-center gap-1 text-sm text-cyan-lab underline underline-offset-2">
             Tool list <ArrowRight className="size-3.5" aria-hidden />
           </a>
         </div>
