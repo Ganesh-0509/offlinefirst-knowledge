@@ -5,6 +5,7 @@ import { Navbar } from "./components/Navbar";
 import { ServiceWorkerRegister } from "./components/ServiceWorkerRegister";
 
 export const metadata: Metadata = {
+  metadataBase: new URL(process.env.NEXT_PUBLIC_SITE_URL || "http://localhost:3000"),
   title: { default: "OfflineFirst Knowledge", template: "%s | OfflineFirst Knowledge" },
   description: "50KB lessons that work offline, shared device to device, with an on-device AI tutor.",
   manifest: "/manifest.json",
@@ -15,13 +16,13 @@ export const metadata: Metadata = {
     siteName: "OfflineFirst Knowledge",
     title: "OfflineFirst Knowledge",
     description: "Video lessons shrunk 1000x. Offline AI tutor and device-to-device sharing.",
-    images: [{ url: "/og-image.svg", width: 1200, height: 630, alt: "OfflineFirst Knowledge: 50 MB video to 50 KB lesson", type: "image/svg+xml" }],
+    images: [{ url: "/og-image.png", width: 1200, height: 630, alt: "OfflineFirst Knowledge: 50 MB video to 50 KB lesson", type: "image/png" }],
   },
   twitter: {
     card: "summary_large_image",
     title: "OfflineFirst Knowledge",
     description: "Video lessons shrunk 1000x. Offline AI tutor and device-to-device sharing.",
-    images: ["/og-image.svg"],
+    images: ["/og-image.png"],
   },
 };
 
