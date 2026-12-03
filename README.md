@@ -1,5 +1,6 @@
 # OfflineFirst Knowledge
 
+[![CI](https://github.com/Ganesh-0509/offlinefirst-knowledge/actions/workflows/ci.yml/badge.svg)](https://github.com/Ganesh-0509/offlinefirst-knowledge/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
 [![Kiroween 2026](https://img.shields.io/badge/Kiroween_2026-Frankenstein-8b5cf6.svg)](https://kiroween.devpost.com)
 [![Built with Kiro](https://img.shields.io/badge/Built_with-Kiro-0ea5e9.svg)](https://kiro.dev)
@@ -9,6 +10,8 @@ Lessons about 1000x smaller than video, readable with no connection, tutored by 
 
 Repository: https://github.com/Ganesh-0509/offlinefirst-knowledge
 
+Reviewing this project? Start with [docs/JUDGES.md](docs/JUDGES.md) (60-second verification path) and [docs/KIRO_USAGE.md](docs/KIRO_USAGE.md) (how Kiro was used).
+
 ## Table of Contents
 
 - [Overview](#overview)
@@ -16,6 +19,7 @@ Repository: https://github.com/Ganesh-0509/offlinefirst-knowledge
 - [Features and Application Routes](#features-and-application-routes)
 - [The 6 Specialized Agents](#the-6-specialized-agents)
 - [How Kiro Was Used](#how-kiro-was-used)
+- [For Judges](#for-judges)
 - [Quick Start](#quick-start)
 - [Verification and Testing](#verification-and-testing)
 - [Security and Privacy Model](#security-and-privacy-model)
@@ -60,7 +64,7 @@ Design rule: the bundle is the unit of storage, transfer, verification and tutor
 | Route | Purpose |
 | --- | --- |
 | `/` | Landing page and bandwidth simulator |
-| `/create` | Generate a lesson from a YouTube URL, Wikipedia title or pasted text (needs network) |
+| `/create` | Generate a lesson from a YouTube URL, a Wikipedia article title (plain-text extract from the MediaWiki API), a topic, or pasted text. Needs network except for pasted text and topics |
 | `/library` | Lessons stored on this device, import and export |
 | `/lesson/[id]` | Read a lesson with diagrams, practice problems and the tutor drawer |
 | `/tutor/[id]` | Full-screen offline tutor for one lesson |
@@ -88,7 +92,7 @@ Every agent returns `{ ok: true, data, bytes } | { ok: false, error }` and never
 
 ## How Kiro Was Used
 
-Organised around the Kiroween judging criteria. Everything below is committed under [`.kiro/`](.kiro).
+Organised around the Kiroween judging criteria. Everything below is committed under [`.kiro/`](.kiro). The full write-up is in [docs/KIRO_USAGE.md](docs/KIRO_USAGE.md).
 
 ### Kiro CLI and custom agents
 
@@ -118,15 +122,21 @@ Three hooks in `.kiro/hooks/`:
 
 `.kiro/mcp/offlinefirst-mcp.mjs` is a zero-dependency stdio JSON-RPC 2.0 server registered in `.kiro/settings/mcp.json`. Its four tools (`extract_transcript`, `generate_lesson_outline`, `generate_svg_diagram`, `calculate_compression`) let Kiro prototype lesson content and compute real compression ratios while building, instead of estimating them.
 
+### Skill
+
+`.kiro/skills/offlinefirst-bundle-contract/SKILL.md` documents the bundle schema, 16 KB SHA-256 chunking, SVG allowlist and 50 KB budget so agents apply the same rules.
+
 ### Property-based testing
 
-`tests/pbt.mjs` runs five properties, 60 randomized trials each by default, with a seeded generator (`PBT_SEED` reproduces a run):
+`tests/pbt.mjs` runs seven properties, 60 randomized trials each by default, with a seeded generator (`PBT_SEED` reproduces a run):
 
 1. Bundle integrity: canonical JSON is key-order independent, every 16 KB chunk matches its SHA-256, the manifest id is consistent, and changing one character of content or manifest fails verification.
 2. SVG sanitizer safety: random hostile SVG (`<script>`, `<foreignObject>`, `<image>`, `on*` handlers, `javascript:` URIs, external `url(...)`) is always stripped while valid shapes survive.
 3. Compression and cost invariants: ratio above 1, non-negative savings, video cost at least package cost, and monotonic when the package shrinks.
 4. Sample bundle budget: every bundled lesson is below 50 KB gzipped and every SVG below 4 KB.
 5. MCP protocol: the server answers `initialize`, `tools/list` (four tools) and `tools/call` for three tools.
+6. BM25 grounded retrieval: the section containing the query keyword always ranks ahead of unrelated sections.
+7. Diagram personalization: lesson titles and headings appear escaped in the generated SVGs, which stay under 4 KB and never carry executable markup.
 
 ## Quick Start
 
@@ -156,10 +166,17 @@ To test offline mode, run `npm run build && npm start`, open the app once over `
 | Command | What it does |
 | --- | --- |
 | `npm test` | Property-based tests (`tests/pbt.mjs`) |
+| `npm run verify:e2e` | Starts the production server on port 3199 and checks pages, PWA files, service worker and API routes (run `npm run build` first) |
 | `npm run typecheck` | `tsc --noEmit` |
 | `npm run lint` | ESLint (flat config) |
 | `npm run build` | Production build |
 | `npm run mcp` | Start the MCP server on stdio |
+
+## For Judges
+
+- [docs/JUDGES.md](docs/JUDGES.md): a 60-second path from zero-key offline samples to airplane-mode reload, live Wikipedia or YouTube generation, cross-tab P2P and automated checks.
+- [docs/KIRO_USAGE.md](docs/KIRO_USAGE.md): custom agents, hooks, specs, steering, MCP server, skill and what the tests caught.
+- CI runs typecheck, lint, tests and build on every push and pull request to `main`.
 
 ## Security and Privacy Model
 
