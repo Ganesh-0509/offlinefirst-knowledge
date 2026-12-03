@@ -1,0 +1,47 @@
+import type { Metadata, Viewport } from "next";
+import type { ReactNode } from "react";
+import "./globals.css";
+import { Navbar } from "./components/Navbar";
+import { ServiceWorkerRegister } from "./components/ServiceWorkerRegister";
+
+export const metadata: Metadata = {
+  title: { default: "OfflineFirst Knowledge", template: "%s | OfflineFirst Knowledge" },
+  description: "50KB lessons that work offline, shared device to device, with an on-device AI tutor.",
+  manifest: "/manifest.json",
+  icons: { icon: "/icon.svg" },
+  applicationName: "OfflineFirst Knowledge",
+};
+
+export const viewport: Viewport = {
+  themeColor: "#07090c",
+  width: "device-width",
+  initialScale: 1,
+};
+
+export default function RootLayout({ children }: { children: ReactNode }) {
+  return (
+    <html lang="en">
+      <body className="flex min-h-dvh flex-col">
+        <a
+          href="#main"
+          className="sr-only focus:not-sr-only focus:fixed focus:left-2 focus:top-2 focus:z-50 focus:rounded focus:bg-lime-lab focus:px-3 focus:py-2 focus:text-obsidian-950"
+        >
+          Skip to content
+        </a>
+        <Navbar />
+        <main id="main" className="mx-auto w-full max-w-6xl flex-1 px-4 py-8">
+          {children}
+        </main>
+        <footer className="border-t border-obsidian-600 px-4 py-6 text-center text-xs text-ink-dim">
+          <p>
+            Lessons are AI-assisted and unreviewed until a human approves them. Chats stay on your device.{" "}
+            <a href="/api/mcp-tools" className="text-cyan-lab underline underline-offset-2">
+              MCP tools
+            </a>
+          </p>
+        </footer>
+        <ServiceWorkerRegister />
+      </body>
+    </html>
+  );
+}

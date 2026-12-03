@@ -1,0 +1,99 @@
+@import "tailwindcss";
+
+/* Frankenstein's Education Lab: obsidian base, lime (life), cyan (signal), amber (warning). */
+@theme {
+  --color-obsidian-950: #07090c;
+  --color-obsidian-900: #0c0f14;
+  --color-obsidian-800: #131820;
+  --color-obsidian-700: #1c232e;
+  --color-obsidian-600: #2a3441;
+  --color-lime-lab: #b6f23a;
+  --color-cyan-lab: #3ad6f2;
+  --color-amber-lab: #ffb938;
+  --color-rose-lab: #ff5c7a;
+  --color-ink: #e8edf4;
+  --color-ink-dim: #93a0b1;
+  --font-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+
+:root {
+  color-scheme: dark;
+}
+
+html {
+  background: var(--color-obsidian-950);
+}
+
+body {
+  min-height: 100dvh;
+  background:
+    radial-gradient(60rem 30rem at 80% -10%, rgb(58 214 242 / 0.08), transparent 60%),
+    radial-gradient(50rem 28rem at 0% 0%, rgb(182 242 58 / 0.06), transparent 60%),
+    var(--color-obsidian-950);
+  color: var(--color-ink);
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+}
+
+:focus-visible {
+  outline: 2px solid var(--color-cyan-lab);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+@layer components {
+  .card {
+    border-radius: 0.75rem;
+    border: 1px solid var(--color-obsidian-600);
+    background: var(--color-obsidian-800);
+  }
+  .btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+    border-radius: 0.5rem;
+    padding: 0.5rem 1rem;
+    font-size: 0.875rem;
+    font-weight: 600;
+    min-height: 2.5rem;
+    transition: background-color 0.15s, border-color 0.15s, opacity 0.15s;
+    cursor: pointer;
+  }
+  .btn:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+  }
+  .btn-primary {
+    background: var(--color-lime-lab);
+    color: var(--color-obsidian-950);
+  }
+  .btn-primary:hover:not(:disabled) {
+    background: #c9ff55;
+  }
+  .btn-ghost {
+    border: 1px solid var(--color-obsidian-600);
+    color: var(--color-ink);
+    background: transparent;
+  }
+  .btn-ghost:hover:not(:disabled) {
+    border-color: var(--color-cyan-lab);
+    background: var(--color-obsidian-700);
+  }
+  .eyebrow {
+    font-family: var(--font-mono);
+    font-size: 0.75rem;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--color-cyan-lab);
+  }
+}
