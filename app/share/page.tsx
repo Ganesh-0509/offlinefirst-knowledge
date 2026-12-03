@@ -9,6 +9,7 @@ import {
   detectP2PSupport,
   downloadBundleFile,
   encodeBundleToken,
+  encodeCompactToken,
   fetchFromRelay,
   importBundleFile,
   publishToRelay,
@@ -70,6 +71,7 @@ function ShareInner() {
   const [notice, setNotice] = useState<{ tone: "ok" | "error"; text: string } | null>(null);
   const [seeding, setSeeding] = useState(false);
   const [relayCode, setRelayCode] = useState("");
+  const [relayDurable, setRelayDurable] = useState(true);
   const [offer, setOffer] = useState("");
   const [answerIn, setAnswerIn] = useState("");
   const [offerIn, setOfferIn] = useState("");
@@ -129,15 +131,27 @@ function ShareInner() {
   }, []);
 
   const current = bundles.find((b) => b.manifest.id === selected);
-  const token = useMemo(() => {
-    if (!current) return "";
-    try {
-      return encodeBundleToken(current);
-    } catch {
-      return "";
+  const [token, setToken] = useState("");
+  useEffect(() => {
+    // Compact KIROZ token (deflate). encodeCompactToken falls back to KIRO1 when no compressor exists.
+    let cancelled = false;
+    if (!current) {
+      setToken("");
+      return;
     }
+    encodeCompactToken(current)
+      .then((t) => !cancelled && setToken(t))
+      .catch(() => {
+        try {
+          if (!cancelled) setToken(encodeBundleToken(current));
+        } catch {
+          if (!cancelled) setToken("");
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
   }, [current]);
-
   async function acceptBundle(res: AgentResult<Bundle>, transport: P2PTransferProgress["transport"]) {
     if (!res.ok) {
       setNotice({ tone: "error", text: res.error.message });
@@ -193,8 +207,10 @@ function ShareInner() {
     if (!current) return;
     const res = await run(() => publishToRelay(current));
     if (!res) return;
-    if (res.ok) setRelayCode(res.data.code);
-    else setNotice({ tone: "error", text: res.error.message });
+    if (res.ok) {
+      setRelayCode(res.data.code);
+      setRelayDurable(res.data.durable);
+    } else setNotice({ tone: "error", text: res.error.message });
   }
 
   async function onCreateOffer() {
@@ -318,6 +334,7 @@ function ShareInner() {
                 setSelected(e.target.value);
                 setSeeding(false);
                 setRelayCode("");
+                setRelayDurable(true);
               }}
               className="w-full rounded-md border border-obsidian-600 bg-obsidian-900 px-3 py-2 text-sm"
             >
@@ -358,13 +375,18 @@ function ShareInner() {
                 </button>
               </div>
 
-              <CopyBox label="Share token (KIRO1:)" value={token} onCopied={setNotice} rows={3} />
+              <CopyBox label="Share token (KIROZ: compact)" value={token} onCopied={setNotice} rows={3} />
 
               <div>
                 <button type="button" className={btn} onClick={() => void onPublish()} disabled={busy}>
                   Get relay code (needs internet)
                 </button>
                 {relayCode && <CopyBox label="Relay code" value={relayCode} onCopied={setNotice} rows={1} />}
+                {relayCode && !relayDurable && (
+                  <p className="mt-2 text-xs text-amber-lab">
+                    Serverless relay code works on warm instance; for guaranteed cross-device delivery use the compact Share token or .kiro.json file.
+                  </p>
+                )}
               </div>
 
               <div className="rounded-md border border-obsidian-600 p-3">

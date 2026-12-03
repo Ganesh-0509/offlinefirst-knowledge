@@ -4,7 +4,7 @@
 //  - BroadcastChannel("offlinefirst-p2p"): same-origin tabs on one device. Missing -> WebRTC / token / file.
 //  - RTCPeerConnection DataChannel: device to device with manual (copy/paste) signaling. Missing -> relay / token / file.
 //  - /api/relay: store-and-forward over HTTP when peers cannot connect.
-//  - KIRO1:<base64url> tokens and .kiro.json files: always available, no network at all.
+//  - KIRO1:<base64url> and compact KIROZ:<base64url(deflate-raw)> tokens, and .kiro.json files: always available, no network at all.
 //
 // Trust model: peer data is untrusted. Every message is shape-checked, every 16KB chunk is hashed against the
 // manifest, the manifest id is re-derived, and the assembled bundle goes through verifyBundle before onBundle runs.
@@ -16,6 +16,7 @@ import { sanitizeSvg } from "./diagram";
 
 export const CHANNEL_NAME = "offlinefirst-p2p";
 export const TOKEN_PREFIX = "KIRO1:";
+export const COMPACT_TOKEN_PREFIX = "KIROZ:";
 const RTC_PREFIX = "KIRO1RTC:";
 const NS = "offlinefirst-p2p/1";
 
@@ -211,6 +212,54 @@ export function encodeBundleToken(bundle: Bundle): string {
   return TOKEN_PREFIX + toBase64Url(enc.encode(JSON.stringify(bundle)));
 }
 
+async function deflateRaw(data: Uint8Array): Promise<Uint8Array> {
+  if (typeof CompressionStream !== "undefined") {
+    const stream = new Blob([data as BlobPart]).stream().pipeThrough(new CompressionStream("deflate-raw"));
+    return new Uint8Array(await new Response(stream).arrayBuffer());
+  }
+  // Node (tests, server) fallback. Not reachable in browsers that lack CompressionStream: they use KIRO1 instead.
+  const z = await import(/* webpackIgnore: true */ "node:zlib");
+  return new Uint8Array(z.deflateRawSync(data, { level: 9 }));
+}
+
+async function inflateRaw(data: Uint8Array, maxBytes: number): Promise<Uint8Array> {
+  if (typeof DecompressionStream !== "undefined") {
+    const reader = new Blob([data as BlobPart]).stream().pipeThrough(new DecompressionStream("deflate-raw")).getReader();
+    const parts: Uint8Array[] = [];
+    let total = 0;
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      total += value.length;
+      if (total > maxBytes) {
+        await reader.cancel();
+        throw new Error("too large");
+      }
+      parts.push(value);
+    }
+    const out = new Uint8Array(total);
+    let o = 0;
+    for (const p of parts) {
+      out.set(p, o);
+      o += p.length;
+    }
+    return out;
+  }
+  const z = await import(/* webpackIgnore: true */ "node:zlib");
+  return new Uint8Array(z.inflateRawSync(data, { maxOutputLength: maxBytes }));
+}
+
+/**
+ * `KIROZ:<base64url(deflate-raw(UTF-8 JSON))>`. Several times smaller than KIRO1 for text-heavy lessons.
+ * Falls back to the plain KIRO1 token when no compressor is available.
+ */
+export async function encodeCompactToken(bundle: Bundle): Promise<string> {
+  try {
+    return COMPACT_TOKEN_PREFIX + toBase64Url(await deflateRaw(enc.encode(JSON.stringify(bundle))));
+  } catch {
+    return encodeBundleToken(bundle);
+  }
+}
 async function acceptBundle(candidate: unknown, start: number): Promise<AgentResult<Bundle>> {
   const bundle = parseBundle(candidate);
   if (!bundle) return fail("BAD_BUNDLE", "This is not a valid lesson bundle.");
@@ -230,19 +279,22 @@ async function acceptBundle(candidate: unknown, start: number): Promise<AgentRes
 export async function decodeBundleToken(token: string): Promise<AgentResult<Bundle>> {
   const start = performance.now();
   const clean = token.replace(/\s+/g, "");
-  if (!clean.startsWith(TOKEN_PREFIX)) return fail("BAD_TOKEN", `A share token starts with ${TOKEN_PREFIX}`);
+  const compact = clean.startsWith(COMPACT_TOKEN_PREFIX);
+  if (!compact && !clean.startsWith(TOKEN_PREFIX)) return fail("BAD_TOKEN", `A share token starts with ${COMPACT_TOKEN_PREFIX} or ${TOKEN_PREFIX}`);
   if (clean.length > MAX_BUNDLE_TEXT) return fail("TOO_LARGE", "Token is too large to be a lesson.");
   try {
-    return await acceptBundle(JSON.parse(dec.decode(fromBase64Url(clean.slice(TOKEN_PREFIX.length)))), start);
+    const body = fromBase64Url(clean.slice(compact ? COMPACT_TOKEN_PREFIX.length : TOKEN_PREFIX.length));
+    const bytes = compact ? await inflateRaw(body, MAX_BUNDLE_TEXT) : body;
+    return await acceptBundle(JSON.parse(dec.decode(bytes)), start);
   } catch {
     return fail("BAD_TOKEN", "Token is damaged or incomplete. Copy it again in full.");
   }
 }
 
-/** Accepts either a KIRO1 token or the JSON of a bundle. */
+/** Accepts a KIRO1 or KIROZ token, or the JSON of a bundle. */
 export async function parseBundleText(text: string): Promise<AgentResult<Bundle>> {
   const t = text.trim();
-  if (t.startsWith(TOKEN_PREFIX)) return decodeBundleToken(t);
+  if (t.startsWith(TOKEN_PREFIX) || t.startsWith(COMPACT_TOKEN_PREFIX)) return decodeBundleToken(t);
   if (t.length > MAX_BUNDLE_TEXT) return fail("TOO_LARGE", "File is too large to be a lesson.");
   try {
     return await acceptBundle(JSON.parse(t), performance.now());
@@ -250,7 +302,6 @@ export async function parseBundleText(text: string): Promise<AgentResult<Bundle>
     return fail("BAD_FILE", "This file is not a .kiro.json lesson bundle.");
   }
 }
-
 export function bundleFilename(bundle: Bundle): string {
   const slug = bundle.lesson.id.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 60) || "lesson";
   return `${slug}.kiro.json`;
@@ -294,7 +345,7 @@ export async function importBundleFile(file: File): Promise<AgentResult<Bundle>>
 }
 
 /** POST /api/relay. The returned code is the only thing the receiver needs. */
-export async function publishToRelay(bundle: Bundle): Promise<AgentResult<{ code: string }>> {
+export async function publishToRelay(bundle: Bundle): Promise<AgentResult<{ code: string; durable: boolean }>> {
   if (typeof fetch === "undefined") return fail("UNSUPPORTED", "fetch is not available. Use a token or file instead.");
   const start = performance.now();
   return withRetry(async () => {
@@ -307,7 +358,7 @@ export async function publishToRelay(bundle: Bundle): Promise<AgentResult<{ code
       const json: unknown = await res.json().catch(() => null);
       if (res.ok && isRecord(json) && json.ok === true && isStr(json.code, 100)) {
         log("relay-publish", enc.encode(JSON.stringify(bundle)).length, start);
-        return { ok: true as const, data: { code: json.code }, bytes: 0 };
+        return { ok: true as const, data: { code: json.code, durable: json.durable === true }, bytes: 0 };
       }
       const msg = isRecord(json) && isRecord(json.error) && isStr(json.error.message, 300) ? json.error.message : `Relay answered ${res.status}`;
       return fail("RELAY_ERROR", msg, res.status >= 500);
