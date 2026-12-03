@@ -1,0 +1,36 @@
+{
+  "name": "offlinefirst-knowledge",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Khan Academy + YouTube + Wikipedia in 50KB lessons: offline-first, P2P-shared, with a local AI tutor.",
+  "license": "MIT",
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start",
+    "lint": "eslint .",
+    "typecheck": "tsc --noEmit",
+    "test": "node tests/pbt.mjs",
+    "mcp": "node .kiro/mcp/offlinefirst-mcp.mjs"
+  },
+  "dependencies": {
+    "@mlc-ai/web-llm": "^0.2.79",
+    "lucide-react": "^0.468.0",
+    "next": "^15.5.0",
+    "openai": "^4.77.0",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0",
+    "youtube-transcript": "^1.2.1"
+  },
+  "devDependencies": {
+    "@eslint/eslintrc": "^3.2.0",
+    "@tailwindcss/postcss": "^4.0.0",
+    "@types/node": "^22.10.0",
+    "@types/react": "^19.0.0",
+    "@types/react-dom": "^19.0.0",
+    "eslint": "^9.17.0",
+    "eslint-config-next": "^15.5.0",
+    "tailwindcss": "^4.0.0",
+    "typescript": "^5.7.0"
+  }
+}
