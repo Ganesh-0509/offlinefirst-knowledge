@@ -5,19 +5,32 @@
  * - Never touches /api/*, non-GET requests, RSC data requests or cross-origin requests (WebLLM manages its own cache).
  * Lesson content itself lives in IndexedDB; /lesson/[id] and /tutor/[id] are one client-rendered shell each.
  */
-const VERSION = "v1";
+const VERSION = "v2";
 const SHELL_CACHE = `offlinefirst-shell-${VERSION}`;
 const PAGES_CACHE = `offlinefirst-pages-${VERSION}`;
 const STATIC_CACHE = `offlinefirst-static-${VERSION}`;
 const KEEP = [SHELL_CACHE, PAGES_CACHE, STATIC_CACHE];
 const SHELL = ["/", "/library", "/share", "/savings", "/create", "/manifest.json", "/icon.svg"];
 
+// A page cached on its own is useless offline without its route chunk. Read the script/style URLs out of the
+// page HTML and put them in the static cache, so a route that was never opened online still hydrates.
+async function cachePage(cache, url) {
+  const response = await fetch(url);
+  if (!response.ok) return;
+  const html = await response.clone().text();
+  await cache.put(url, response);
+  const assets = new Set();
+  for (const m of html.matchAll(/(?:src|href)="(\/_next\/static\/[^"?#]+\.(?:js|css))"/g)) assets.add(m[1]);
+  const statics = await caches.open(STATIC_CACHE);
+  await Promise.all([...assets].map((a) => statics.match(a).then((hit) => hit || statics.add(a)).catch(() => undefined)));
+}
+
 self.addEventListener("install", (event) => {
   event.waitUntil(
     caches
       .open(SHELL_CACHE)
       // Cache each URL on its own so one failure (for example /create offline-only) does not abort install.
-      .then((cache) => Promise.all(SHELL.map((url) => cache.add(url).catch(() => undefined))))
+      .then((cache) => Promise.all(SHELL.map((url) => cachePage(cache, url).catch(() => undefined))))
       .then(() => self.skipWaiting()),
   );
 });
@@ -37,7 +50,7 @@ self.addEventListener("message", (event) => {
   if (!data || data.type !== "CACHE_URLS" || !Array.isArray(data.urls)) return;
   const urls = data.urls.filter((u) => typeof u === "string" && /^\/(lesson|tutor)\/[\w.-]+$/.test(u)).slice(0, 200);
   event.waitUntil(
-    caches.open(PAGES_CACHE).then((cache) => Promise.all(urls.map((u) => cache.add(u).catch(() => undefined)))),
+    caches.open(PAGES_CACHE).then((cache) => Promise.all(urls.map((u) => cachePage(cache, u).catch(() => undefined)))),
   );
 });
 

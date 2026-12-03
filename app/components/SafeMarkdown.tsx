@@ -7,7 +7,11 @@ import type { ReactNode } from "react";
  * Links are rendered as plain text with the URL, so no href from untrusted content is ever emitted.
  */
 
-const INLINE_RE = /(`[^`\n]+`|\*\*[^*\n]+\*\*|__[^_\n]+__|\*[^*\n]+\*|_[^_\n]+_|\[[^\]\n]+\]\([^)\n]+\))/g;
+// `_`/`__` emphasis only opens and closes at word boundaries, so `snake_case` and `x_1 + x_2` stay literal.
+// `$...$` math needs non-space just inside the dollars and no digit right after, so "$5 and $10" stays text.
+const MATH_RE = /^\$(?!\s)[^$\n]+?(?<!\s)\$$/;
+const INLINE_RE =
+  /(`[^`\n]+`|\$(?!\s)[^$\n]+?(?<!\s)\$(?!\d)|\*\*[^*\n]+\*\*|(?<![A-Za-z0-9_])__[^_\n]+__(?![A-Za-z0-9_])|\*[^*\n]+\*|(?<![A-Za-z0-9_])_[^_\n]+_(?![A-Za-z0-9_])|\[[^\]\n]+\]\([^)\n]+\))/g;
 
 function renderInline(text: string, keyPrefix: string): ReactNode[] {
   return text.split(INLINE_RE).map((part, i) => {
@@ -18,6 +22,13 @@ function renderInline(text: string, keyPrefix: string): ReactNode[] {
         <code key={key} className="rounded bg-obsidian-700 px-1 py-0.5 font-mono text-[0.85em] text-cyan-lab">
           {part.slice(1, -1)}
         </code>
+      );
+    }
+    if (MATH_RE.test(part)) {
+      return (
+        <span key={key} className="rounded bg-amber-lab/10 px-1 font-mono text-[0.9em] text-amber-lab">
+          {part.slice(1, -1)}
+        </span>
       );
     }
     if (part.length > 4 && (part.startsWith("**") || part.startsWith("__")) && part.slice(-2) === part.slice(0, 2)) {

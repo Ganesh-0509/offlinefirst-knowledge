@@ -53,13 +53,14 @@ export default function CreatePage() {
     setError(null);
     setResult(null);
     setSaved(null);
-    // The server only fetches YouTube hosts, so a Wikipedia title also travels as `topic`
-    // to get the deterministic fallback lesson when the article cannot be fetched.
+    const wiki = wikiTitle.trim();
     const body =
       tab === "youtube"
         ? { url: url.trim(), topic: topic.trim() || undefined }
         : tab === "wikipedia"
-          ? { wikipediaTitle: wikiTitle.trim(), topic: wikiTitle.trim() }
+          ? /^https?:\/\//i.test(wiki)
+            ? { url: wiki }
+            : { wikipediaTitle: wiki, topic: wiki }
           : tab === "topic"
             ? { topic: topic.trim() }
             : { rawText, topic: topic.trim() || undefined };

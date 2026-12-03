@@ -275,6 +275,10 @@ export async function updateBundleReviewStatus(id: string, status: "reviewed" | 
   if (current.manifest.id !== manifest.id) {
     await be.delete("bundles", current.manifest.id);
     await be.deleteByIndex("chunks", "bundleId", current.manifest.id);
+    // Carry the savings marker to the new id so re-importing the reviewed bundle is not counted twice.
+    if ((await be.get("stats", `counted:${current.manifest.id}`)) !== undefined) {
+      await be.put("stats", { key: `counted:${manifest.id}`, value: 1 });
+    }
   }
   notify();
   return next;
