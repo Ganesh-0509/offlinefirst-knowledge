@@ -7,7 +7,7 @@ import {
   getAllBundles,
   getStats,
   getStorageMode,
-  saveBundle,
+  saveBundleWithSavings,
   seedSampleBundlesIfEmpty,
   STAT_KEYS,
   subscribeDb,
@@ -31,8 +31,7 @@ function ratioOf(b: Bundle): number {
   return size > 0 ? b.manifest.source.originalBytes / size : 0;
 }
 
-const btn =
-  "inline-flex items-center justify-center rounded-md border border-zinc-700 bg-zinc-900 px-3 py-1.5 text-sm text-zinc-200 hover:border-cyan-400 hover:text-cyan-300 focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-400";
+const btn = "btn btn-ghost !min-h-9 !px-3 !py-1.5";
 
 export default function LibraryPage() {
   const [bundles, setBundles] = useState<Bundle[]>([]);
@@ -44,6 +43,7 @@ export default function LibraryPage() {
   const [language, setLanguage] = useState("all");
   const [source, setSource] = useState("all");
   const [notice, setNotice] = useState<{ tone: "ok" | "error"; text: string } | null>(null);
+  const [confirmId, setConfirmId] = useState<string | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
 
   const refresh = useCallback(async () => {
@@ -121,7 +121,7 @@ export default function LibraryPage() {
       return;
     }
     try {
-      await saveBundle(res.data);
+      await saveBundleWithSavings(res.data);
       setNotice({ tone: "ok", text: `Imported “${res.data.manifest.title}”.` });
       await refresh();
     } catch {
@@ -130,9 +130,7 @@ export default function LibraryPage() {
   }
 
   async function onDelete(b: Bundle) {
-    if (typeof window !== "undefined" && typeof window.confirm === "function") {
-      if (!window.confirm(`Delete “${b.manifest.title}” from this device?`)) return;
-    }
+    setConfirmId(null);
     try {
       await deleteBundle(b.manifest.id);
       setNotice({ tone: "ok", text: `Deleted “${b.manifest.title}”.` });
@@ -149,18 +147,19 @@ export default function LibraryPage() {
   }
 
   return (
-    <main className="mx-auto w-full max-w-5xl px-4 py-8 text-zinc-100">
+    <div className="mx-auto w-full max-w-5xl px-4 py-8">
       <header className="mb-6 flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="text-3xl font-bold tracking-tight text-lime-300">Library</h1>
-          <p className="mt-1 text-sm text-zinc-400">
+          <p className="eyebrow">Library</p>
+          <h1 className="text-3xl font-bold tracking-tight">Your lessons</h1>
+          <p className="mt-1 text-sm text-ink-dim">
             {bundles.length} lesson{bundles.length === 1 ? "" : "s"} on this device, {fmtBytes(totalGzip)} gzipped in total.
           </p>
         </div>
         <div className="flex items-center gap-2 text-xs">
           <span
             className={`rounded-full border px-2.5 py-1 ${
-              online ? "border-lime-400/40 text-lime-300" : "border-amber-400/50 text-amber-300"
+              online ? "border-lime-lab/40 text-lime-lab" : "border-amber-lab/50 text-amber-lab"
             }`}
           >
             {online ? "Online" : "Offline: all lessons below still work"}
@@ -176,7 +175,7 @@ export default function LibraryPage() {
       </header>
 
       {mode === "memory" && (
-        <p role="alert" className="mb-4 rounded-md border border-amber-400/50 bg-amber-400/10 px-3 py-2 text-sm text-amber-200">
+        <p role="alert" className="mb-4 rounded-md border border-amber-lab/50 bg-amber-lab/10 px-3 py-2 text-sm text-amber-lab">
           Browser storage is unavailable. Lessons are kept in memory for this session only. Export them to keep a copy.
         </p>
       )}
@@ -184,7 +183,7 @@ export default function LibraryPage() {
         <p
           role="status"
           className={`mb-4 rounded-md border px-3 py-2 text-sm ${
-            notice.tone === "ok" ? "border-lime-400/40 bg-lime-400/10 text-lime-200" : "border-red-400/50 bg-red-400/10 text-red-200"
+            notice.tone === "ok" ? "border-lime-lab/40 bg-lime-lab/10 text-lime-lab" : "border-rose-lab/50 bg-rose-lab/10 text-rose-lab"
           }`}
         >
           {notice.text}
@@ -205,12 +204,12 @@ export default function LibraryPage() {
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Search title, objectives, headings (works offline)"
-            className="w-full rounded-md border border-zinc-700 bg-zinc-950 px-3 py-2 text-sm placeholder:text-zinc-500 focus:border-cyan-400 focus:outline-none"
+            className="w-full rounded-md border border-obsidian-600 bg-obsidian-900 px-3 py-2 text-sm placeholder:text-ink-dim focus:border-cyan-lab focus:outline-none"
           />
         </label>
         <label>
           <span className="sr-only">Language</span>
-          <select value={language} onChange={(e) => setLanguage(e.target.value)} className="rounded-md border border-zinc-700 bg-zinc-950 px-3 py-2 text-sm">
+          <select value={language} onChange={(e) => setLanguage(e.target.value)} className="rounded-md border border-obsidian-600 bg-obsidian-900 px-3 py-2 text-sm">
             <option value="all">All languages</option>
             {languages.map((l) => (
               <option key={l} value={l}>
@@ -221,7 +220,7 @@ export default function LibraryPage() {
         </label>
         <label>
           <span className="sr-only">Source</span>
-          <select value={source} onChange={(e) => setSource(e.target.value)} className="rounded-md border border-zinc-700 bg-zinc-950 px-3 py-2 text-sm">
+          <select value={source} onChange={(e) => setSource(e.target.value)} className="rounded-md border border-obsidian-600 bg-obsidian-900 px-3 py-2 text-sm">
             <option value="all">All sources</option>
             {sources.map((s) => (
               <option key={s} value={s}>
@@ -233,9 +232,9 @@ export default function LibraryPage() {
       </section>
 
       {loading ? (
-        <p className="text-sm text-zinc-400">Loading local lessons…</p>
+        <p className="text-sm text-ink-dim">Loading local lessons…</p>
       ) : visible.length === 0 ? (
-        <p className="rounded-md border border-dashed border-zinc-700 p-6 text-center text-sm text-zinc-400">
+        <p className="rounded-md border border-dashed border-obsidian-600 p-6 text-center text-sm text-ink-dim">
           {bundles.length === 0
             ? "No lessons yet. Import a .kiro.json file, receive one on the Share page, or create one while online."
             : "No lessons match your filters."}
@@ -243,38 +242,38 @@ export default function LibraryPage() {
       ) : (
         <ul className="grid gap-4 md:grid-cols-2">
           {visible.map((b) => (
-            <li key={b.manifest.id} className="flex flex-col rounded-xl border border-zinc-800 bg-zinc-900/60 p-4">
+            <li key={b.manifest.id} className="flex flex-col card p-4">
               <div className="mb-2 flex flex-wrap items-center gap-2 text-xs">
-                <span className="rounded-full border border-lime-400/40 bg-lime-400/10 px-2 py-0.5 text-lime-300">Cached Offline</span>
-                <span className="rounded-full border border-zinc-700 px-2 py-0.5 text-zinc-300">
+                <span className="rounded-full border border-lime-lab/40 bg-lime-lab/10 px-2 py-0.5 text-lime-lab">Cached Offline</span>
+                <span className="rounded-full border border-obsidian-600 px-2 py-0.5">
                   {b.manifest.language} · {b.manifest.source.kind}
                 </span>
                 {b.manifest.reviewStatus === "unreviewed" && (
-                  <span className="rounded-full border border-amber-400/50 px-2 py-0.5 text-amber-300">Unreviewed</span>
+                  <span className="rounded-full border border-amber-lab/50 px-2 py-0.5 text-amber-lab">Unreviewed</span>
                 )}
               </div>
-              <h2 className="text-lg font-semibold text-zinc-50">{b.manifest.title}</h2>
-              <p className="mt-1 line-clamp-2 text-sm text-zinc-400">{b.lesson.summary}</p>
+              <h2 className="text-lg font-semibold">{b.manifest.title}</h2>
+              <p className="mt-1 line-clamp-2 text-sm text-ink-dim">{b.lesson.summary}</p>
               <dl className="mt-3 grid grid-cols-3 gap-2 text-xs">
                 <div>
-                  <dt className="text-zinc-500">Packed</dt>
-                  <dd className="font-mono text-zinc-200">{fmtBytes(b.manifest.totalBytes)}</dd>
+                  <dt className="text-ink-dim">Packed</dt>
+                  <dd className="font-mono">{fmtBytes(b.manifest.totalBytes)}</dd>
                 </div>
                 <div>
-                  <dt className="text-zinc-500">Gzipped</dt>
-                  <dd className="font-mono text-zinc-200">{fmtBytes(b.manifest.gzipBytes)}</dd>
+                  <dt className="text-ink-dim">Gzipped</dt>
+                  <dd className="font-mono">{fmtBytes(b.manifest.gzipBytes)}</dd>
                 </div>
                 <div>
-                  <dt className="text-zinc-500">Video source</dt>
-                  <dd className="font-mono text-zinc-200">{fmtBytes(b.manifest.source.originalBytes)}</dd>
+                  <dt className="text-ink-dim">Video source</dt>
+                  <dd className="font-mono">{fmtBytes(b.manifest.source.originalBytes)}</dd>
                 </div>
               </dl>
               <p className="mt-2 text-sm">
-                <span className="font-mono text-lg font-bold text-cyan-300">{Math.round(ratioOf(b)).toLocaleString()}x</span>{" "}
-                <span className="text-zinc-400">smaller than the video</span>
+                <span className="font-mono text-lg font-bold text-cyan-lab">{Math.round(ratioOf(b)).toLocaleString()}x</span>{" "}
+                <span className="text-ink-dim">smaller than the video</span>
               </p>
               <div className="mt-4 flex flex-wrap gap-2">
-                <Link href={`/lesson/${b.lesson.id}`} className="rounded-md bg-lime-400 px-3 py-1.5 text-sm font-semibold text-zinc-950 hover:bg-lime-300">
+                <Link href={`/lesson/${b.lesson.id}`} className="btn btn-primary !min-h-9 !px-3 !py-1.5">
                   Read
                 </Link>
                 <Link href={`/tutor/${b.lesson.id}`} className={btn}>
@@ -286,28 +285,39 @@ export default function LibraryPage() {
                 <button type="button" className={btn} onClick={() => onExport(b)}>
                   Export
                 </button>
-                <button
-                  type="button"
-                  className={`${btn} hover:!border-red-400 hover:!text-red-300`}
-                  onClick={() => void onDelete(b)}
-                  aria-label={`Delete ${b.manifest.title}`}
-                >
-                  Delete
-                </button>
+                {confirmId === b.manifest.id ? (
+                  <span role="group" aria-label={`Confirm deleting ${b.manifest.title}`} className="inline-flex gap-2">
+                    <button type="button" className="btn !min-h-9 !px-3 !py-1.5 border border-rose-lab bg-rose-lab/10 text-rose-lab hover:bg-rose-lab/20" onClick={() => void onDelete(b)}>
+                      Confirm delete?
+                    </button>
+                    <button type="button" className={btn} onClick={() => setConfirmId(null)}>
+                      Cancel
+                    </button>
+                  </span>
+                ) : (
+                  <button
+                    type="button"
+                    className={`${btn} hover:!border-rose-lab hover:!text-rose-lab`}
+                    onClick={() => setConfirmId(b.manifest.id)}
+                    aria-label={`Delete ${b.manifest.title}`}
+                  >
+                    Delete
+                  </button>
+                )}
               </div>
             </li>
           ))}
         </ul>
       )}
-    </main>
+    </div>
   );
 }
 
 function Stat({ label, value, tone }: { label: string; value: string; tone: "lime" | "cyan" | "amber" }) {
-  const color = tone === "lime" ? "text-lime-300" : tone === "cyan" ? "text-cyan-300" : "text-amber-300";
+  const color = tone === "lime" ? "text-lime-lab" : tone === "cyan" ? "text-cyan-lab" : "text-amber-lab";
   return (
-    <div className="rounded-lg border border-zinc-800 bg-zinc-900/60 p-3">
-      <div className="text-xs text-zinc-500">{label}</div>
+    <div className="card p-3">
+      <div className="text-xs text-ink-dim">{label}</div>
       <div className={`font-mono text-lg font-bold ${color}`}>{value}</div>
     </div>
   );

@@ -2,7 +2,8 @@ import type { ReactNode } from "react";
 
 /**
  * Minimal Markdown renderer that builds React elements only (no raw HTML, no innerHTML).
- * Supports headings, bold, italic, inline code, fenced code, lists, blockquotes, paragraphs.
+ * Supports headings, bold, italic, inline code, fenced and 4-space indented code, pipe tables,
+ * lists, blockquotes, paragraphs.
  * Links are rendered as plain text with the URL, so no href from untrusted content is ever emitted.
  */
 
@@ -35,10 +36,29 @@ function renderInline(text: string, keyPrefix: string): ReactNode[] {
   });
 }
 
+type Align = "left" | "center" | "right" | undefined;
+
+const SEP_RE = /^\s*\|?\s*:?-{3,}:?\s*(\|\s*:?-{3,}:?\s*)*\|?\s*$/;
+
+function splitRow(line: string): string[] {
+  let s = line.trim();
+  if (s.startsWith("|")) s = s.slice(1);
+  if (s.endsWith("|") && !s.endsWith("\\|")) s = s.slice(0, -1);
+  return s.split(/(?<!\\)\|/).map((c) => c.replace(/\\\|/g, "|").trim());
+}
+
+function isTableStart(lines: string[], i: number): boolean {
+  const head = lines[i];
+  const sep = lines[i + 1];
+  if (head === undefined || sep === undefined || !head.includes("|") || !sep.includes("|") || !SEP_RE.test(sep)) return false;
+  return splitRow(head).length === splitRow(sep).length;
+}
+
 type Block =
   | { t: "h"; level: number; text: string }
   | { t: "p"; text: string }
   | { t: "code"; text: string }
+  | { t: "table"; head: string[]; align: Align[]; rows: string[][] }
   | { t: "quote"; lines: string[] }
   | { t: "ul" | "ol"; items: string[] };
 
@@ -58,6 +78,22 @@ function parse(md: string): Block[] {
       while (i < lines.length && !/^\s*```/.test(lines[i])) buf.push(lines[i++]);
       i++;
       blocks.push({ t: "code", text: buf.join("\n") });
+      continue;
+    }
+    if (isTableStart(lines, i)) {
+      const head = splitRow(line);
+      const align = splitRow(lines[i + 1]).map((c): Align => {
+        const l = c.startsWith(":");
+        const r = c.endsWith(":");
+        return l && r ? "center" : r ? "right" : l ? "left" : undefined;
+      });
+      i += 2;
+      const rows: string[][] = [];
+      while (i < lines.length && lines[i].trim() && lines[i].includes("|")) {
+        const cells = splitRow(lines[i++]);
+        rows.push(head.map((_, c) => cells[c] ?? ""));
+      }
+      blocks.push({ t: "table", head, align, rows });
       continue;
     }
     const h = /^(#{1,6})\s+(.*)$/.exec(line);
@@ -84,10 +120,19 @@ function parse(md: string): Block[] {
       blocks.push({ t: "ol", items });
       continue;
     }
+    if (/^( {4}|\t)/.test(line)) {
+      const buf: string[] = [];
+      while (i < lines.length && (/^( {4}|\t)/.test(lines[i]) || (!lines[i].trim() && /^( {4}|\t)/.test(lines[i + 1] ?? "")))) {
+        buf.push(lines[i++].replace(/^( {4}|\t)/, ""));
+      }
+      blocks.push({ t: "code", text: buf.join("\n") });
+      continue;
+    }
     const buf: string[] = [];
     while (
       i < lines.length &&
       lines[i].trim() &&
+      !isTableStart(lines, i) &&
       !/^\s*(```|#{1,6}\s|>|[-*+]\s|\d+[.)]\s)/.test(lines[i])
     ) {
       buf.push(lines[i++].trim());
@@ -130,6 +175,33 @@ export function SafeMarkdown({ markdown }: { markdown: string }) {
               <pre key={key} className="overflow-x-auto rounded-lg border border-obsidian-600 bg-obsidian-900 p-3 font-mono text-sm text-lime-lab">
                 <code>{b.text}</code>
               </pre>
+            );
+          case "table":
+            return (
+              <div key={key} className="overflow-x-auto rounded-lg border border-obsidian-600">
+                <table className="w-full min-w-max border-collapse text-left text-sm">
+                  <thead className="bg-obsidian-700 text-ink">
+                    <tr>
+                      {b.head.map((c, j) => (
+                        <th key={`${key}-h${j}`} scope="col" style={{ textAlign: b.align[j] }} className="border-b border-obsidian-600 px-3 py-2 font-semibold">
+                          {renderInline(c, `${key}-h${j}`)}
+                        </th>
+                      ))}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {b.rows.map((r, ri) => (
+                      <tr key={`${key}-r${ri}`} className="border-b border-obsidian-600 last:border-0 odd:bg-obsidian-900/60">
+                        {r.map((c, j) => (
+                          <td key={`${key}-r${ri}-${j}`} style={{ textAlign: b.align[j] }} className="px-3 py-2 align-top">
+                            {renderInline(c, `${key}-r${ri}-${j}`)}
+                          </td>
+                        ))}
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
             );
           case "quote":
             return (

@@ -10,6 +10,19 @@ export const metadata: Metadata = {
   manifest: "/manifest.json",
   icons: { icon: "/icon.svg" },
   applicationName: "OfflineFirst Knowledge",
+  openGraph: {
+    type: "website",
+    siteName: "OfflineFirst Knowledge",
+    title: "OfflineFirst Knowledge",
+    description: "Video lessons shrunk 1000x. Offline AI tutor and device-to-device sharing.",
+    images: [{ url: "/og-image.svg", width: 1200, height: 630, alt: "OfflineFirst Knowledge: 50 MB video to 50 KB lesson", type: "image/svg+xml" }],
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: "OfflineFirst Knowledge",
+    description: "Video lessons shrunk 1000x. Offline AI tutor and device-to-device sharing.",
+    images: ["/og-image.svg"],
+  },
 };
 
 export const viewport: Viewport = {

@@ -3,13 +3,13 @@
 import Link from "next/link";
 import { useState } from "react";
 import { Loader2, Sparkles } from "lucide-react";
-import { saveBundle } from "@/lib/db";
+import { saveBundleWithSavings } from "@/lib/db";
 import type { Bundle, CompressionReport } from "@/lib/types";
 import { SafeMarkdown } from "../components/SafeMarkdown";
 import { SvgDiagramCard } from "../components/SvgDiagramCard";
 import { useOnline } from "../components/Navbar";
 
-type Tab = "youtube" | "topic" | "paste";
+type Tab = "youtube" | "wikipedia" | "topic" | "paste";
 
 interface GenerateOk {
   ok: true;
@@ -23,6 +23,7 @@ interface GenerateOk {
 
 const TABS: Array<{ id: Tab; label: string }> = [
   { id: "youtube", label: "YouTube URL" },
+  { id: "wikipedia", label: "Wikipedia" },
   { id: "topic", label: "Topic" },
   { id: "paste", label: "Paste transcript" },
 ];
@@ -35,6 +36,7 @@ export default function CreatePage() {
   const online = useOnline();
   const [tab, setTab] = useState<Tab>("topic");
   const [url, setUrl] = useState("");
+  const [wikiTitle, setWikiTitle] = useState("");
   const [topic, setTopic] = useState("");
   const [rawText, setRawText] = useState("");
   const [busy, setBusy] = useState(false);
@@ -42,7 +44,7 @@ export default function CreatePage() {
   const [result, setResult] = useState<GenerateOk | null>(null);
   const [saved, setSaved] = useState<"yes" | "no" | null>(null);
 
-  const canSubmit = tab === "youtube" ? url.trim() !== "" : tab === "topic" ? topic.trim() !== "" : rawText.trim().length > 20;
+  const canSubmit = tab === "youtube" ? url.trim() !== "" : tab === "wikipedia" ? wikiTitle.trim() !== "" : tab === "topic" ? topic.trim() !== "" : rawText.trim().length > 20;
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
@@ -51,8 +53,16 @@ export default function CreatePage() {
     setError(null);
     setResult(null);
     setSaved(null);
+    // The server only fetches YouTube hosts, so a Wikipedia title also travels as `topic`
+    // to get the deterministic fallback lesson when the article cannot be fetched.
     const body =
-      tab === "youtube" ? { url: url.trim(), topic: topic.trim() || undefined } : tab === "topic" ? { topic: topic.trim() } : { rawText, topic: topic.trim() || undefined };
+      tab === "youtube"
+        ? { url: url.trim(), topic: topic.trim() || undefined }
+        : tab === "wikipedia"
+          ? { wikipediaTitle: wikiTitle.trim(), topic: wikiTitle.trim() }
+          : tab === "topic"
+            ? { topic: topic.trim() }
+            : { rawText, topic: topic.trim() || undefined };
     try {
       const res = await fetch("/api/generate", {
         method: "POST",
@@ -65,7 +75,7 @@ export default function CreatePage() {
       } else {
         setResult(json);
         try {
-          await saveBundle(json.bundle);
+          await saveBundleWithSavings(json.bundle);
           setSaved("yes");
         } catch {
           setSaved("no");
@@ -117,7 +127,20 @@ export default function CreatePage() {
             />
           </label>
         )}
-        {tab !== "paste" && (
+        {tab === "wikipedia" && (
+          <label className="block text-sm">
+            Wikipedia article title
+            <input
+              type="text"
+              value={wikiTitle}
+              onChange={(e) => setWikiTitle(e.target.value)}
+              maxLength={200}
+              placeholder="e.g. Photosynthesis"
+              className="mt-1 w-full rounded-md border border-obsidian-600 bg-obsidian-900 px-3 py-2"
+            />
+          </label>
+        )}
+        {(tab === "youtube" || tab === "topic") && (
           <label className="block text-sm">
             {tab === "youtube" ? "Topic (used if captions are unavailable)" : "Topic"}
             <input
