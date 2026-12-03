@@ -23,7 +23,7 @@ Sequenced. Each task lists the requirement it satisfies. Check boxes as complete
 
 ## Phase 3: P2P
 - [x] 3.1 BroadcastChannel transport and manifest exchange. (R6.1, R6.4)
-- [x] 3.2 WebRTC DataChannel transport with manual signaling (QR / copy-paste). (R6.1)
+- [x] 3.2 WebRTC DataChannel transport with manual signaling (copy/paste `KIRO1RTC:` codes; the manifest fingerprint is an 8x8 MatrixBadge, not a QR code). (R6.1)
 - [x] 3.3 Chunk verification and peer trust. (R6.2, R6.3)
 - [x] 3.4 Fallback chain: relay, server, file import/export. (R6.5)
 - [x] 3.5 `/share` UI with progress.
@@ -44,4 +44,11 @@ Sequenced. Each task lists the requirement it satisfies. Check boxes as complete
 ## Phase 6: Tooling
 - [x] 6.1 MCP server with 4 tools. (R8)
 - [x] 6.2 Kiro agents, hooks, steering, specs.
-- [ ] 6.3 Keep specs in sync with code (spec-sync hook).
+- [x] 6.3 Keep specs in sync with code (spec-sync hook).
+- [x] 6.4 `offlinefirst-bundle-contract` skill; `offlinefirst` MCP server on both builder agents; all agents pass `kiro-cli agent validate`.
+
+## Phase 7: Verification and judge readiness
+- [x] 7.1 `tests/pbt.mjs`: 7 properties (bundle integrity, SVG sanitizer, compression, sample budget, MCP protocol, BM25 retrieval, diagram personalization).
+- [x] 7.2 `tests/verify-offline.mjs` (`npm run verify:e2e`): pages, PWA files, service worker and API routes against `next start`.
+- [x] 7.3 GitHub Actions CI (`.github/workflows/ci.yml`).
+- [x] 7.4 `docs/JUDGES.md` and `docs/KIRO_USAGE.md`.

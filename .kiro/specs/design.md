@@ -1,4 +1,4 @@
-﻿# Design
+# Design
 
 ## 1. Architecture Overview
 ```
@@ -88,7 +88,7 @@ Database `offlinefirst`, version 1.
 - `want {bundleId}` -> `manifest {manifest}`
 - `have {bundleId, chunkBitmap}`; `get {bundleId, index}`; `chunk {bundleId, index}` + bytes
 - `done {bundleId}`; `reject {reason}`
-Signaling: SDP offer/answer exchanged through BroadcastChannel (same device) or QR / copy-paste (cross device). Relay fallback: `POST /api/relay` store-and-forward.
+Signaling: SDP offer/answer exchanged through BroadcastChannel (same device) or copy/paste of `KIRO1RTC:` codes (cross device; no QR library is bundled, to keep the client small). The `/share` page also shows an 8x8 `MatrixBadge`, a visual fingerprint derived from the manifest id so two people can check they hold the same bundle. It is not a QR code and carries no data. Relay fallback: `POST /api/relay` store-and-forward.
 
 ## 6. UI Routes (App Router)
 | Route | Purpose |
@@ -98,24 +98,25 @@ Signaling: SDP offer/answer exchanged through BroadcastChannel (same device) or 
 | `/library` | Local lessons, availability badges, storage use |
 | `/lesson/[id]` | Reader with diagrams, practice, tutor drawer |
 | `/tutor/[id]` | Full-screen offline chat for a lesson |
-| `/share` | Send/receive via P2P, QR signaling, transfer progress |
+| `/share` | Send/receive via P2P, copy/paste signaling, manifest fingerprint badge, transfer progress |
 | `/savings` | Compression and cost dashboard |
 | `/api/transcript`, `/api/generate`, `/api/relay`, `/api/mcp-tools` | Server routes |
 
 ### Server route contracts
-- `POST /api/transcript` `{ url?, topic?, rawText? }` returns `AgentResult<TranscriptData>`. Only `youtube.com` and `youtu.be` hosts are fetched (`INVALID_SOURCE` otherwise). If captions fail and a `topic` is given, a deterministic `source: "fallback"` transcript is returned. Without a topic the result is `NO_TRANSCRIPT`.
-- `POST /api/generate` `{ url?, title?, topic?, rawText?, costPerGB? }` returns `{ ok: true, bundle, report, mode, source, overBudget, retriedForBudget }` or `{ ok: false, error }`. `GET` returns pipeline info. A bundle over 50KB gzipped is regenerated once with a tighter prompt, then flagged with `overBudget: true`.
+- `POST /api/transcript` `{ url?, topic?, rawText?, wikipediaTitle?, sourceKind? }` returns `AgentResult<TranscriptData>`. Only `youtube.com`, `youtu.be` and `<lang>.wikipedia.org` hosts are fetched (`INVALID_SOURCE` otherwise). If captions fail and a `topic` is given, a deterministic `source: "fallback"` transcript is returned. Without a topic the result is `NO_TRANSCRIPT`.
+- `POST /api/generate` `{ url?, title?, topic?, rawText?, wikipediaTitle?, sourceKind?, costPerGB? }` returns `{ ok: true, bundle, report, mode, source, overBudget, retriedForBudget }` or `{ ok: false, error }`. `GET` returns pipeline info. A bundle over 50KB gzipped is regenerated once with a tighter prompt, then flagged with `overBudget: true`.
 - `POST /api/relay` `{ code?, payload }` returns `{ ok, code, expiresInMs }`. `GET ?code=` returns `{ ok, payload }`. In-memory store: 100 entries, 15 min TTL, 512KB max payload, existing codes are not overwritten (409).
-- `GET /api/mcp-tools` lists tools and agents. `POST { tool, args }` runs `extract_transcript`, `generate_lesson_outline`, `generate_svg_diagram` (`type`: `flow` or `concept`) or `calculate_compression`.
+- `GET /api/mcp-tools` lists tools and agents. `POST { tool, args }` runs `extract_transcript`, `generate_lesson_outline`, `generate_svg_diagram` (`type`: `flow`, `concept` or `bar`) or `calculate_compression`.
 - Share tokens are `KIRO1:<base64url(JSON bundle)>` via `packShareToken` and `unpackShareToken` in `lib/agents/compression.ts`. Receivers must run `verifyBundle` and `sanitizeSvg`.
 
 ## 7. Compression
 `CompressionReport = { sourceBytes, packageBytes, gzipBytes, ratio, costVideoUSD, costPackageUSD, savingsUSD }`. Cost uses a configurable `$/GB` (default 10).
 
 ## 8. Service Worker
-- Precache: app shell, `/library`, `/share`, fonts, icons.
-- Runtime: cache-first for `/bundles/*`, stale-while-revalidate for the catalog, network-only for `/api/*`.
-- Offline navigation falls back to cached `/library`.
+- Precache (`SHELL`): `/`, `/library`, `/share`, `/savings`, `/create`, `/manifest.json`, `/icon.svg`.
+- The app posts `CACHE_URLS` (only `/lesson/<id>` and `/tutor/<id>`) so stored lessons open offline.
+- Runtime: cache-first for static assets, network-first for navigations with cache fallback, and `/api/*` is never intercepted.
+- Offline navigation falls back to the cached page of the same section, then `/library`.
 
 ## 9. Security
 See `.kiro/steering/agent-guidelines.md`. SVG allowlist sanitizer, Markdown without raw HTML, chunk hashing, server-only secrets.

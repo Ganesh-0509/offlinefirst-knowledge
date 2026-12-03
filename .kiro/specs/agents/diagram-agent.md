@@ -32,4 +32,4 @@ Attributes: geometry, `fill`, `stroke*`, `opacity`, `transform`, `viewBox`, `id`
 - Each diagram has a caption and title.
 
 ## Implementation note
-`generateDiagrams(lesson)` emits 3 template diagrams (`diag-concept`, `diag-flow`, `diag-savings`), each at most 4KB, and omits any that fail sanitization. `sanitizeSvg(svg)` is exported and also drops `<image>`, `<style>`, `<use>` and animation elements.
+`generateDiagrams(lesson)` emits 3 template diagrams (`diag-concept`, `diag-flow`, `diag-savings`) built from `lesson.title`, section headings and objectives (XML-escaped, then sanitized), each at most 4KB (4096 bytes); any that fail sanitization or size are omitted. `buildDiagram(type, lesson)` builds a single `flow`, `concept` or `bar` (`diag-bar`) diagram and is used by `/api/mcp-tools`. The stdio MCP server supports the same three `type` values. `sanitizeSvg(svg)` is exported and also drops `<image>`, `<style>`, `<use>` and animation elements. It is idempotent: existing entities in attribute values are kept, so `sanitizeSvg(sanitizeSvg(x)) === sanitizeSvg(x)` (property 7 in `tests/pbt.mjs` caught a double-escaping bug here).

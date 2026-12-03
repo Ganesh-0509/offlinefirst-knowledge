@@ -55,10 +55,83 @@ function ok(obj) {
 }
 
 // ---------- tools ----------
-async function extractTranscript({ url, lang = "en" }) {
-  if (typeof url !== "string" || !url) return fail("`url` is required.");
+const WIKI_HOST_RE = /^([a-z]{2,3}(?:-[a-z]+)?)\.(?:m\.)?wikipedia\.org$/;
+const WIKI_NOISE = /^(see also|references|external links|further reading|notes|footnotes|bibliography|sources|citations|gallery)$/i;
+const WIKI_VIDEO_EQUIVALENT_BYTES = 52428800;
+
+function parseWikipediaUrl(input) {
+  let u;
+  try {
+    u = new URL(input);
+  } catch {
+    return null;
+  }
+  const m = WIKI_HOST_RE.exec(u.hostname.toLowerCase());
+  if (!m || !["http:", "https:"].includes(u.protocol) || !u.pathname.startsWith("/wiki/")) return null;
+  try {
+    const title = decodeURIComponent(u.pathname.slice(6)).replace(/_/g, " ").trim();
+    return title ? { lang: m[1], title: title.slice(0, 200) } : null;
+  } catch {
+    return null;
+  }
+}
+
+async function extractWikipedia({ lang, title }) {
+  const api =
+    `https://${lang}.wikipedia.org/w/api.php?action=query&prop=extracts&explaintext=1&exlimit=1&redirects=1` +
+    `&format=json&formatversion=2&titles=${encodeURIComponent(title)}`;
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 15000);
+  try {
+    const res = await fetch(api, {
+      headers: { "user-agent": "OfflineFirstKnowledge/0.1 (educational offline lesson generator)", accept: "application/json" },
+      signal: controller.signal,
+    });
+    if (!res.ok) return fail(`NETWORK_ERROR: Wikipedia returned HTTP ${res.status}.`);
+    const page = (await res.json())?.query?.pages?.[0];
+    if (!page || page.missing || page.invalid || typeof page.extract !== "string")
+      return fail(`NO_TRANSCRIPT: no Wikipedia article found for "${title}".`);
+    let skipping = false;
+    const kept = [];
+    for (const line of page.extract.replace(/\r/g, "").split("\n")) {
+      const h = line.match(/^\s*(={2,6})\s*(.+?)\s*\1\s*$/);
+      if (h) {
+        skipping = WIKI_NOISE.test(h[2]);
+        if (!skipping) kept.push(`${h[2]}.`);
+      } else if (!skipping) kept.push(line);
+    }
+    let text = kept.join(" ").replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim();
+    if (text.length > 12000) {
+      const cut = text.slice(0, 12000);
+      const end = Math.max(cut.lastIndexOf(". "), cut.lastIndexOf("? "), cut.lastIndexOf("! "));
+      text = end > 6000 ? cut.slice(0, end + 1) : cut;
+    }
+    if (text.length < 40) return fail("NO_TRANSCRIPT: the Wikipedia article has no usable text.");
+    return ok({
+      source: "wikipedia",
+      title: page.title ?? title,
+      language: lang,
+      originalBytes: WIKI_VIDEO_EQUIVALENT_BYTES,
+      bytes: Buffer.byteLength(text),
+      text,
+    });
+  } catch (e) {
+    return fail(`NETWORK_ERROR: ${e instanceof Error ? e.message : String(e)}`);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function extractTranscript({ url, wikipediaTitle, lang = "en" }) {
+  if (typeof wikipediaTitle === "string" && wikipediaTitle.trim()) {
+    const l = typeof lang === "string" && /^[a-z]{2,3}(-[a-z]+)?$/.test(lang) ? lang : "en";
+    return extractWikipedia({ lang: l, title: wikipediaTitle.trim().slice(0, 200) });
+  }
+  if (typeof url !== "string" || !url) return fail("`url` or `wikipediaTitle` is required.");
+  const wiki = parseWikipediaUrl(url);
+  if (wiki) return extractWikipedia(wiki);
   const id = parseVideoId(url);
-  if (!id) return fail("INVALID_SOURCE: expected a youtube.com or youtu.be URL or an 11-character video id.");
+  if (!id) return fail("INVALID_SOURCE: expected a youtube.com, youtu.be or wikipedia.org URL, or an 11-character video id.");
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 15000);
   try {
@@ -118,11 +191,25 @@ function generateSvgDiagram({ title, labels, type = "flow" }) {
   if (typeof title !== "string" || !title.trim()) return fail("`title` is required.");
   if (!Array.isArray(labels) || labels.length < 1 || labels.length > 8 || !labels.every((l) => typeof l === "string"))
     return fail("`labels` must be an array of 1-8 strings.");
-  if (!["flow", "bar"].includes(type)) return fail("`type` must be 'flow' or 'bar'.");
+  if (!["flow", "concept", "bar"].includes(type)) return fail("`type` must be 'flow', 'concept' or 'bar'.");
   const W = 400;
   const H = 240;
   let body = "";
-  if (type === "flow") {
+  if (type === "concept") {
+    const items = labels.slice(0, 6);
+    const cx = W / 2;
+    const cy = 130;
+    body += `<rect x="${cx - 60}" y="${cy - 25}" width="120" height="50" rx="10" fill="#0369a1"/>`;
+    body += `<text x="${cx}" y="${cy + 4}" text-anchor="middle" font-size="12" font-weight="bold" fill="#fff">${escapeXml(title.slice(0, 16))}</text>`;
+    items.forEach((l, i) => {
+      const a = (2 * Math.PI * i) / items.length - Math.PI / 2;
+      const x = Math.round(cx + 140 * Math.cos(a));
+      const y = Math.round(cy + 75 * Math.sin(a));
+      body += `<line x1="${cx}" y1="${cy}" x2="${x}" y2="${y}" stroke="#94a3b8"/>`;
+      body += `<rect x="${x - 40}" y="${y - 13}" width="80" height="26" rx="6" fill="#e0f2fe" stroke="#0369a1"/>`;
+      body += `<text x="${x}" y="${y + 4}" text-anchor="middle" font-size="10" fill="#0c4a6e">${escapeXml(l.slice(0, 12))}</text>`;
+    });
+  } else if (type === "flow") {
     const bw = Math.floor((W - 20) / labels.length) - 10;
     labels.forEach((l, i) => {
       const x = 10 + i * (bw + 10);
@@ -182,11 +269,14 @@ export const gzipSize = (str) => gzipSync(Buffer.from(str)).length;
 const TOOLS = [
   {
     name: "extract_transcript",
-    description: "Fetch the caption transcript of a YouTube video (youtube.com / youtu.be URL or video id).",
+    description: "Fetch the caption transcript of a YouTube video (youtube.com / youtu.be URL or video id) or the plain text of a Wikipedia article (wikipedia.org URL or wikipediaTitle).",
     inputSchema: {
       type: "object",
-      properties: { url: { type: "string", description: "YouTube URL or video id" }, lang: { type: "string", default: "en" } },
-      required: ["url"],
+      properties: {
+        url: { type: "string", description: "YouTube URL, video id, or Wikipedia article URL" },
+        wikipediaTitle: { type: "string", description: "Wikipedia article title (alternative to url)" },
+        lang: { type: "string", default: "en" },
+      },
     },
     run: extractTranscript,
   },
@@ -206,13 +296,13 @@ const TOOLS = [
   },
   {
     name: "generate_svg_diagram",
-    description: "Generate a tiny, safe SVG diagram (flow or bar) from a title and labels.",
+    description: "Generate a tiny, safe SVG diagram (flow, concept or bar) from a title and labels.",
     inputSchema: {
       type: "object",
       properties: {
         title: { type: "string" },
         labels: { type: "array", items: { type: "string" }, minItems: 1, maxItems: 8 },
-        type: { type: "string", enum: ["flow", "bar"], default: "flow" },
+        type: { type: "string", enum: ["flow", "concept", "bar"], default: "flow" },
       },
       required: ["title", "labels"],
     },

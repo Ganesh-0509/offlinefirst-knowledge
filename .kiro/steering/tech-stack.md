@@ -17,7 +17,7 @@
 - **Service Worker** (`public/sw.js`): precache the app shell, cache-first for lesson assets, network-first for the catalog with fallback to cache.
 - **P2P**:
   - `BroadcastChannel` for same-device and same-origin tab sharing and as the signaling bus.
-  - **WebRTC DataChannel** for device-to-device transfer. Signaling is manual (QR code or copy/paste) or via BroadcastChannel, so no server is required.
+  - **WebRTC DataChannel** for device-to-device transfer. Signaling is manual (copy/paste `KIRO1RTC:` code plus an 8x8 `MatrixBadge` fingerprint) or via BroadcastChannel, so no server is required.
   - Optional relay fallback endpoint when NAT traversal fails.
   - Chunk size 16KB, each chunk verified by SHA-256.
 

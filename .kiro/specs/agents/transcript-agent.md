@@ -35,4 +35,9 @@ interface Transcript {
 - Invalid host returns `INVALID_SOURCE` with no network call.
 
 ## Implementation note
-Implemented contract: `extractTranscript({ url?, topic?, rawText? }): AgentResult<TranscriptData>` in `lib/agents/transcript.ts`. Wikipedia fetching is not implemented. The fallback is a deterministic topic transcript (`source: "fallback"`) or pasted text (`source: "text"`).
+Implemented contract: `extractTranscript({ url?, topic?, rawText?, wikipediaTitle?, sourceKind? }): AgentResult<TranscriptData>` in `lib/agents/transcript.ts`.
+- Order: `rawText` -> Wikipedia (`wikipediaTitle`, a `<lang>.wikipedia.org/wiki/...` URL, or `sourceKind: "wikipedia"` with `topic`) -> YouTube captions -> deterministic topic fallback (`source: "fallback"`).
+- Wikipedia uses the MediaWiki Query API (`prop=extracts&explaintext=1&redirects=1&formatversion=2`) with a descriptive User-Agent, 10s timeout, 3 attempts on network/5xx errors. `exintro` is omitted because MediaWiki treats any value of it as true. See also, References, External links and similar sections are dropped; text is capped near 12,000 characters at a sentence boundary.
+- Wikipedia results have `source: "wikipedia"`, `videoId: "wikipedia:<Title>"` and `originalBytes: 52428800` (a flat 50MB video-equivalent estimate, not the article size).
+- Wikipedia failure: `NO_TRANSCRIPT` (article missing, not retryable) or `NETWORK_ERROR` (retryable). If a different `topic` was supplied, the deterministic fallback is returned instead.
+- Routes `POST /api/transcript` and `POST /api/generate` accept `wikipediaTitle` and `sourceKind`; the bundle gets `manifest.source.kind = "wikipedia"`. MCP `extract_transcript` accepts `wikipediaTitle` or a Wikipedia URL.

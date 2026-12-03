@@ -2,13 +2,23 @@
   "name": "frontend-builder",
   "description": "Builds the offline-first Next.js UI, IndexedDB layer, service worker, P2P client and WebLLM tutor.",
   "prompt": "You are the frontend builder for OfflineFirst Knowledge. Implement the App Router UI, IndexedDB wrapper, service worker, P2PAgent and QAAgent per .kiro/specs. Every browser API must be feature-detected with a fallback. Use Tailwind v4, strict TypeScript, and render Markdown without raw HTML.",
+  "mcpServers": {
+    "offlinefirst": {
+      "command": "node",
+      "args": [
+        ".kiro/mcp/offlinefirst-mcp.mjs"
+      ]
+    }
+  },
   "tools": [
+    "@offlinefirst",
     "read",
     "shell",
     "write"
   ],
   "allowedTools": [
-    "fs_read"
+    "fs_read",
+    "@offlinefirst"
   ],
   "resources": [
     "file://.kiro/steering/**/*.md",
@@ -22,6 +32,13 @@
     "rules": [
       {
         "capability": "fs_read",
+        "effect": "allow"
+      },
+      {
+        "capability": "mcp",
+        "match": [
+          "offlinefirst/*"
+        ],
         "effect": "allow"
       },
       {
