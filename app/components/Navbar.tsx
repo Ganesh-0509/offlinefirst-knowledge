@@ -6,6 +6,7 @@ import { useSyncExternalStore } from "react";
 import { Wifi } from "lucide-react";
 import { WifiOff } from "lucide-react";
 import { FlaskConical } from "lucide-react";
+import { SavingsCounter } from "./SavingsCounter";
 
 const LINKS = [
   { href: "/", label: "Home" },
@@ -56,16 +57,19 @@ export function Navbar() {
             );
           })}
         </nav>
-        <span
-          role="status"
-          aria-live="polite"
-          className={`ml-auto flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-medium sm:ml-0 ${
-            online ? "border-lime-lab/40 text-lime-lab" : "border-amber-lab/60 text-amber-lab"
-          }`}
-        >
-          {online ? <Wifi className="size-3.5" aria-hidden /> : <WifiOff className="size-3.5" aria-hidden />}
-          {online ? "Online" : "Offline"}
-        </span>
+        <div className="ml-auto flex items-center gap-2 sm:ml-0">
+          <SavingsCounter compact />
+          <span
+            role="status"
+            aria-live="polite"
+            className={`flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-medium ${
+              online ? "border-lime-lab/40 text-lime-lab" : "border-amber-lab/60 text-amber-lab"
+            }`}
+          >
+            {online ? <Wifi className="size-3.5" aria-hidden /> : <WifiOff className="size-3.5" aria-hidden />}
+            {online ? "Online" : "Offline"}
+          </span>
+        </div>
       </div>
     </header>
   );

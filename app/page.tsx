@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { ArrowRight, BookOpen, Share2, Sparkles } from "lucide-react";
 import { BandwidthSimulator } from "./components/BandwidthSimulator";
+import { ComparisonTable } from "./components/ComparisonTable";
 
 const AGENTS = [
   { name: "TranscriptAgent", runs: "server", text: "YouTube or Wikipedia source to clean transcript." },
@@ -26,7 +27,7 @@ function StitchVisual() {
     </g>
   );
   return (
-    <svg viewBox="0 0 640 170" role="img" aria-label="Three eras stitched together: 1999 peer-to-peer, 1950s textbooks, 2026 local AI" className="w-full">
+    <svg viewBox="0 0 640 170" role="img" aria-label="Three eras stitched together: 1999 peer-to-peer, 1950s textbooks, 2026 local AI" className="h-auto w-full max-w-full">
       {era(0, "#3ad6f2", "1999", "P2P sharing")}
       {era(235, "#ffb938", "1950s", "Textbooks + SVG")}
       {era(470, "#b6f23a", "2026", "Local AI")}
@@ -63,9 +64,16 @@ export default function HomePage() {
             </Link>
           </div>
         </div>
-        <div className="card p-4">
+        <div className="card min-w-0 overflow-hidden p-4">
           <StitchVisual />
         </div>
+      </section>
+
+      <section aria-labelledby="comparison-h" className="space-y-4">
+        <h2 id="comparison-h" className="text-2xl font-bold">
+          How it compares
+        </h2>
+        <ComparisonTable />
       </section>
 
       <section aria-labelledby="sim-h" className="space-y-4">

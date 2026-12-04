@@ -122,6 +122,9 @@ export default function LessonPage() {
           ← Library
         </Link>
         <span className="flex-1" />
+        <Link href={`/flashcards/${lesson.id}`} className="btn btn-primary !min-h-9 !px-3 !py-1.5">
+          📚 Study Flashcards
+        </Link>
         <Link href={`/tutor/${lesson.id}`} className="btn btn-ghost !min-h-9 !px-3 !py-1.5">
           Full-screen tutor
         </Link>

@@ -2,21 +2,22 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Clock } from "lucide-react";
 import {
   deleteBundle,
   getAllBundles,
-  getStats,
   getStorageMode,
   saveBundleWithSavings,
   seedSampleBundlesIfEmpty,
-  STAT_KEYS,
   subscribeDb,
-  type StatsMap,
   type StorageMode,
 } from "@/lib/db";
 import { downloadBundleFile, importBundleFile } from "@/lib/agents/p2p";
 import { verifyBundle } from "@/lib/bundle-hash";
 import type { Bundle } from "@/lib/types";
+import { SavingsCounter } from "../components/SavingsCounter";
+import { SkeletonList } from "../components/LoadingSkeleton";
+import { getLessonReadingTime, formatReadingTime } from "@/lib/reading-time";
 
 function fmtBytes(n: number): string {
   if (!Number.isFinite(n) || n < 0) return "0 B";
@@ -35,7 +36,6 @@ const btn = "btn btn-ghost !min-h-9 !px-3 !py-1.5";
 
 export default function LibraryPage() {
   const [bundles, setBundles] = useState<Bundle[]>([]);
-  const [stats, setStats] = useState<StatsMap>({});
   const [mode, setMode] = useState<StorageMode>("indexeddb");
   const [loading, setLoading] = useState(true);
   const [online, setOnline] = useState(true);
@@ -48,9 +48,8 @@ export default function LibraryPage() {
 
   const refresh = useCallback(async () => {
     try {
-      const [all, s, m] = await Promise.all([getAllBundles(), getStats(), getStorageMode()]);
+      const [all, m] = await Promise.all([getAllBundles(), getStorageMode()]);
       setBundles(all);
-      setStats(s);
       setMode(m);
     } catch {
       setNotice({ tone: "error", text: "Could not read the local library." });
@@ -190,10 +189,8 @@ export default function LibraryPage() {
         </p>
       )}
 
-      <section aria-label="Data savings" className="mb-6 grid grid-cols-2 gap-3 sm:grid-cols-3">
-        <Stat label="Saved vs video" value={fmtBytes(stats[STAT_KEYS.bytesSaved] ?? 0)} tone="lime" />
-        <Stat label="Received from peers" value={fmtBytes(stats[STAT_KEYS.bytesFromPeers] ?? 0)} tone="cyan" />
-        <Stat label="Sent to peers" value={fmtBytes(stats[STAT_KEYS.bytesToPeers] ?? 0)} tone="amber" />
+      <section aria-label="Data savings" className="mb-6">
+        <SavingsCounter />
       </section>
 
       <section aria-label="Search and filters" className="mb-6 flex flex-wrap gap-2">
@@ -232,7 +229,7 @@ export default function LibraryPage() {
       </section>
 
       {loading ? (
-        <p className="text-sm text-ink-dim">Loading local lessons…</p>
+        <SkeletonList count={4} />
       ) : visible.length === 0 ? (
         <p className="rounded-md border border-dashed border-obsidian-600 p-6 text-center text-sm text-ink-dim">
           {bundles.length === 0
@@ -242,7 +239,7 @@ export default function LibraryPage() {
       ) : (
         <ul className="grid gap-4 md:grid-cols-2">
           {visible.map((b) => (
-            <li key={b.manifest.id} className="flex flex-col card p-4">
+            <li key={b.manifest.id} className="flex flex-col card lesson-card p-4">
               <div className="mb-2 flex flex-wrap items-center gap-2 text-xs">
                 <span className="rounded-full border border-lime-lab/40 bg-lime-lab/10 px-2 py-0.5 text-lime-lab">Cached Offline</span>
                 <span className="rounded-full border border-obsidian-600 px-2 py-0.5">
@@ -253,6 +250,12 @@ export default function LibraryPage() {
                 )}
               </div>
               <h2 className="text-lg font-semibold">{b.manifest.title}</h2>
+              <div className="mt-1 flex items-center gap-2">
+                <Clock className="size-3.5 text-cyan-lab" aria-hidden />
+                <span className="text-xs text-cyan-lab font-medium">
+                  {formatReadingTime(getLessonReadingTime(b.lesson.sections))}
+                </span>
+              </div>
               <p className="mt-1 line-clamp-2 text-sm text-ink-dim">{b.lesson.summary}</p>
               <dl className="mt-3 grid grid-cols-3 gap-2 text-xs">
                 <div>
@@ -275,6 +278,9 @@ export default function LibraryPage() {
               <div className="mt-4 flex flex-wrap gap-2">
                 <Link href={`/lesson/${b.lesson.id}`} className="btn btn-primary !min-h-9 !px-3 !py-1.5">
                   Read
+                </Link>
+                <Link href={`/flashcards/${b.lesson.id}`} className={btn}>
+                  📚 Flashcards
                 </Link>
                 <Link href={`/tutor/${b.lesson.id}`} className={btn}>
                   Tutor
@@ -309,16 +315,6 @@ export default function LibraryPage() {
           ))}
         </ul>
       )}
-    </div>
-  );
-}
-
-function Stat({ label, value, tone }: { label: string; value: string; tone: "lime" | "cyan" | "amber" }) {
-  const color = tone === "lime" ? "text-lime-lab" : tone === "cyan" ? "text-cyan-lab" : "text-amber-lab";
-  return (
-    <div className="card p-3">
-      <div className="text-xs text-ink-dim">{label}</div>
-      <div className={`font-mono text-lg font-bold ${color}`}>{value}</div>
     </div>
   );
 }

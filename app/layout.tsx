@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 import "./globals.css";
 import { Navbar } from "./components/Navbar";
 import { ServiceWorkerRegister } from "./components/ServiceWorkerRegister";
+import { OfflineCelebration } from "./components/OfflineCelebration";
 
 const siteUrl =
   process.env.NEXT_PUBLIC_SITE_URL ||
@@ -51,7 +52,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
           Skip to content
         </a>
         <Navbar />
-        <main id="main" className="mx-auto w-full max-w-6xl flex-1 px-4 py-8">
+        <main id="main" className="mx-auto w-full max-w-6xl min-w-0 flex-1 px-4 py-8">
           {children}
         </main>
         <footer className="border-t border-obsidian-600 px-4 py-6 text-center text-xs text-ink-dim">
@@ -63,6 +64,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
           </p>
         </footer>
         <ServiceWorkerRegister />
+        <OfflineCelebration />
       </body>
     </html>
   );

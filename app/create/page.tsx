@@ -8,6 +8,7 @@ import type { Bundle, CompressionReport } from "@/lib/types";
 import { SafeMarkdown } from "../components/SafeMarkdown";
 import { SvgDiagramCard } from "../components/SvgDiagramCard";
 import { useOnline } from "../components/Navbar";
+import { CompressionVisualizer } from "../components/CompressionVisualizer";
 
 type Tab = "youtube" | "wikipedia" | "topic" | "paste";
 
@@ -197,6 +198,14 @@ export default function CreatePage() {
             <Stat label="Reduction" value={`${Math.round(report.ratio).toLocaleString()}x`} accent />
             <Stat label="Saved at $10/GB" value={`${usd(report.savingsUSD)} (${usd(report.costVideoUSD)} → ${usd(report.costPackageUSD)})`} />
           </dl>
+
+          <CompressionVisualizer
+            sourceBytes={report.sourceBytes}
+            compressedBytes={report.gzipBytes}
+            ratio={report.ratio}
+            animate={true}
+          />
+
           {result.source === "fallback" && (
             <p className="rounded border border-amber-lab/40 p-3 text-sm text-amber-lab">
               Offline scaffold: Wikipedia could not be reached, so this outline uses generic study prompts rather than encyclopedia facts.
