@@ -50,7 +50,7 @@ The ratio is computed for every lesson (`sourceBytes / packageBytes`), not claim
 | **4 bundled STEM lessons (gzipped)** | `2,729 B – 3,267 B` (`6,805 B – 8,778 B` raw) | `lib/sample-bundles.ts` |
 | **Inline SVG diagram sizes** | `675 B – 1,812 B` in samples (strict `< 4 KB` cap) | `lib/agents/diagram.ts` |
 | **0.5 Mbps / 100 ms cold load (Chrome CDP)** | `2.87 s` `load`, `3.30 s` readable (`161 KB` wire) | `npm run verify:browser` |
-| **Automated verification suite** | `7/7` PBT (`60` trials each), `18/18` unit, `18/18` HTTP E2E, `3/3` Chrome E2E | `.github/workflows/ci.yml` |
+| **Automated verification suite** | `7/7` PBT (`60` trials each), `21/21` unit, `19/19` HTTP E2E, `3/3` Chrome E2E | `.github/workflows/ci.yml` |
 
 ## The Frankenstein Architecture
 
@@ -80,6 +80,7 @@ Design rule: the bundle is the unit of storage, transfer, verification and tutor
 | `/create` | Generate a lesson from a YouTube URL, a Wikipedia article title (plain-text extract from the MediaWiki API), a topic, or pasted text. Needs network except for pasted text and topics |
 | `/library` | Lessons stored on this device, import and export |
 | `/lesson/[id]` | Read a lesson with diagrams, practice problems and the tutor drawer |
+| `/flashcards/[id]` | Active-recall flashcards generated from a lesson, with spaced-repetition priority |
 | `/tutor/[id]` | Full-screen offline tutor for one lesson |
 | `/share` | Send and receive lessons: nearby tabs, WebRTC, relay code, compact token, file |
 | `/savings` | Bytes and money saved compared with the source video |

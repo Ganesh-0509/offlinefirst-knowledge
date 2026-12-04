@@ -6,8 +6,9 @@
  YouTube/Wikipedia -> /api/transcript                 +-----------------------+
         |                                             | UI (Next.js client)   |
         v                                             |  /library /lesson/id  |
- TranscriptAgent -> LessonAgent -> DiagramAgent       |  /share  /tutor       |
-                       |                              +-----------+-----------+
+ TranscriptAgent -> LessonAgent -> DiagramAgent       |  /flashcards/id /tutor|
+                       |                              |  /share               |
+                       v                              +-----------+-----------+
                        v                                          |
               CompressionAgent -> Bundle ---- HTTP/P2P --> IndexedDB (lib/db)
                                                    ^              |
@@ -72,7 +73,7 @@ export interface P2PTransferProgress {
 Packed payload: canonical JSON of `{ lesson, diagrams }`, split into 16KB chunks. `manifest.id` is the hash of the manifest-with-empty-id plus chunk hashes.
 
 ## 4. IndexedDB Schema
-Database `offlinefirst`, version 1.
+Database `offlinefirst`, version 2.
 
 | Store | Key | Indexes | Value |
 | --- | --- | --- | --- |
@@ -82,6 +83,7 @@ Database `offlinefirst`, version 1.
 | `peers` | `peerId` | `lastSeen` | `{ peerId, trust, bytesReceived, bytesSent, lastSeen }` |
 | `stats` | `key` | none | `{ key, value }` (bytesSaved, bytesFromPeers) |
 | `models` | `modelId` | none | `{ modelId, cachedAt, bytes }` (WebLLM tracks its own cache; this is an index) |
+| `flashcards` | `cardId` | `lessonId` | `{ cardId, lessonId, lastReviewed, timesCorrect, timesWrong, mastered }` |
 
 ## 5. P2P Protocol (DataChannel messages, JSON header + binary chunk)
 - `hello {peerId, bundleIds[]}`
@@ -97,6 +99,7 @@ Signaling: SDP offer/answer exchanged through BroadcastChannel (same device) or 
 | `/create` | Online-only: enter a YouTube URL, run the pipeline, preview the bundle |
 | `/library` | Local lessons, availability badges, storage use |
 | `/lesson/[id]` | Reader with diagrams, practice, tutor drawer |
+| `/flashcards/[id]` | Active-recall flashcards generated from lesson content, with spaced-repetition priority |
 | `/tutor/[id]` | Full-screen offline chat for a lesson |
 | `/mcp` | MCP and agents inspector: lists the 6 agents and 4 tools from `GET /api/mcp-tools` and runs each tool with formatted output (precached) |
 | `/share` | Send/receive via P2P, copy/paste signaling, manifest fingerprint badge, transfer progress |
@@ -114,8 +117,8 @@ Signaling: SDP offer/answer exchanged through BroadcastChannel (same device) or 
 `CompressionReport = { sourceBytes, packageBytes, gzipBytes, ratio, costVideoUSD, costPackageUSD, savingsUSD }`. Cost uses a configurable `$/GB` (default 10).
 
 ## 8. Service Worker
-- Precache (`SHELL`): `/`, `/library`, `/share`, `/savings`, `/create`, `/manifest.json`, `/icon.svg`.
-- The app posts `CACHE_URLS` (only `/lesson/<id>` and `/tutor/<id>`) so stored lessons open offline.
+- Precache (`SHELL`): `/`, `/library`, `/share`, `/savings`, `/create`, `/mcp`, `/manifest.json`, `/icon.svg`.
+- The app posts `CACHE_URLS` (only `/lesson/<id>`, `/tutor/<id>`, and `/flashcards/<id>`) so stored lessons open offline.
 - Runtime: cache-first for static assets, network-first for navigations with cache fallback, and `/api/*` is never intercepted.
 - Offline navigation falls back to the cached page of the same section, then `/library`.
 
