@@ -1,7 +1,7 @@
 // Browser only. When a cached service-worker shell for another lesson is served, useParams() can be
 // empty or stale. The address bar is the source of truth, so prefer its [id] segment on mismatch.
 
-export function resolveRouteId(section: "lesson" | "tutor", paramId: string | undefined): string | undefined {
+export function resolveRouteId(section: "lesson" | "tutor" | "flashcards", paramId: string | undefined): string | undefined {
   let fromPath: string | undefined;
   if (typeof window !== "undefined") {
     const m = window.location.pathname.match(new RegExp(`^/${section}/([^/]+)/?$`));

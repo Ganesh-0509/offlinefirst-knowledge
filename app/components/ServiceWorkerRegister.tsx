@@ -6,10 +6,10 @@ import { getAllBundles, subscribeDb } from "@/lib/db";
 const SAFE_ID = /^[\w.-]+$/;
 
 /**
- * Registers /sw.js after load, then asks the worker to cache /lesson/<id> and /tutor/<id>
- * for every bundle in IndexedDB (including seeded samples and imports), so those routes open
- * offline even if they were never visited online. Feature-detected; without a service worker
- * the app still works online.
+ * Registers /sw.js after load, then asks the worker to cache /lesson/<id>, /tutor/<id>, and
+ * /flashcards/<id> for every bundle in IndexedDB (including seeded samples and imports), so
+ * those routes open offline even if they were never visited online. Feature-detected; without
+ * a service worker the app still works online.
  */
 export function ServiceWorkerRegister() {
   useEffect(() => {
@@ -28,7 +28,7 @@ export function ServiceWorkerRegister() {
         for (const b of await getAllBundles()) {
           const id = b.lesson.id;
           if (!SAFE_ID.test(id)) continue;
-          for (const u of [`/lesson/${id}`, `/tutor/${id}`]) {
+          for (const u of [`/lesson/${id}`, `/tutor/${id}`, `/flashcards/${id}`]) {
             if (!sent.has(u)) {
               sent.add(u);
               urls.push(u);

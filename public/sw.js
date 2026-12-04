@@ -3,9 +3,9 @@
  * - Cache-first for static assets (/_next/static, icons, manifest).
  * - Network-first for navigations, falling back to cache, then a cached page of the same section, then /library.
  * - Never touches /api/*, non-GET requests, RSC data requests or cross-origin requests (WebLLM manages its own cache).
- * Lesson content itself lives in IndexedDB; /lesson/[id] and /tutor/[id] are one client-rendered shell each.
+ * Lesson content itself lives in IndexedDB; /lesson/[id], /tutor/[id], and /flashcards/[id] are one client-rendered shell each.
  */
-const VERSION = "v3";
+const VERSION = "v4";
 const SHELL_CACHE = `offlinefirst-shell-${VERSION}`;
 const PAGES_CACHE = `offlinefirst-pages-${VERSION}`;
 const STATIC_CACHE = `offlinefirst-static-${VERSION}`;
@@ -44,11 +44,11 @@ self.addEventListener("activate", (event) => {
   );
 });
 
-// The app asks us to cache lesson/tutor shells so every local lesson route opens in airplane mode.
+// The app asks us to cache lesson/tutor/flashcards shells so every local lesson route opens in airplane mode.
 self.addEventListener("message", (event) => {
   const data = event.data;
   if (!data || data.type !== "CACHE_URLS" || !Array.isArray(data.urls)) return;
-  const urls = data.urls.filter((u) => typeof u === "string" && /^\/(lesson|tutor)\/[\w.-]+$/.test(u)).slice(0, 200);
+  const urls = data.urls.filter((u) => typeof u === "string" && /^\/(lesson|tutor|flashcards)\/[\w.-]+$/.test(u)).slice(0, 200);
   event.waitUntil(
     caches.open(PAGES_CACHE).then((cache) => Promise.all(urls.map((u) => cachePage(cache, u).catch(() => undefined)))),
   );
@@ -88,7 +88,13 @@ async function networkFirstNavigation(request) {
     const exact = await caches.match(url.pathname);
     if (exact) return exact;
     // Dynamic routes share one shell per section; the page reads the lesson id from the URL.
-    const section = url.pathname.startsWith("/lesson/") ? "/lesson/" : url.pathname.startsWith("/tutor/") ? "/tutor/" : null;
+    const section = url.pathname.startsWith("/lesson/")
+      ? "/lesson/"
+      : url.pathname.startsWith("/tutor/")
+        ? "/tutor/"
+        : url.pathname.startsWith("/flashcards/")
+          ? "/flashcards/"
+          : null;
     if (section) {
       const cache = await caches.open(PAGES_CACHE);
       for (const key of await cache.keys()) {

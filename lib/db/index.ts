@@ -1,4 +1,4 @@
-// Typed IndexedDB wrapper for the `offlinefirst` database (v1).
+// Typed IndexedDB wrapper for the `offlinefirst` database (v2).
 //
 // Feature detection: `indexedDB` is probed and opened once. If it is missing (SSR, old
 // browser, private mode) or fails to open, every call is served by an in-memory store for
@@ -9,11 +9,11 @@ import { SAMPLE_BUNDLES } from "../sample-bundles";
 import type { Bundle, ChatMessage, PeerRecord } from "../types";
 
 export const DB_NAME = "offlinefirst";
-export const DB_VERSION = 1;
+export const DB_VERSION = 2;
 export const DB_EVENT = "offlinefirst:db-change";
 
 export type StorageMode = "indexeddb" | "memory";
-type StoreName = "bundles" | "chunks" | "chats" | "peers" | "stats" | "models";
+type StoreName = "bundles" | "chunks" | "chats" | "peers" | "stats" | "models" | "flashcards";
 
 /** Stored shape of the `bundles` store: top-level `id`, `createdAt`, `title` back the key and indexes. */
 interface BundleRecord extends Bundle {
@@ -64,6 +64,7 @@ const KEY_PATHS: Record<StoreName, string | string[]> = {
   peers: "peerId",
   stats: "key",
   models: "modelId",
+  flashcards: "cardId",
 };
 
 function memoryBackend(): Backend {
@@ -151,18 +152,24 @@ function idbBackend(db: IDBDatabase): Backend {
   };
 }
 
-function upgrade(db: IDBDatabase): void {
-  const bundles = db.createObjectStore("bundles", { keyPath: "id" });
-  bundles.createIndex("createdAt", "createdAt");
-  bundles.createIndex("title", "title");
-  const chunks = db.createObjectStore("chunks", { keyPath: ["bundleId", "index"] });
-  chunks.createIndex("bundleId", "bundleId");
-  const chats = db.createObjectStore("chats", { keyPath: "id", autoIncrement: true });
-  chats.createIndex("lessonId", "lessonId");
-  const peers = db.createObjectStore("peers", { keyPath: "peerId" });
-  peers.createIndex("lastSeen", "lastSeen");
-  db.createObjectStore("stats", { keyPath: "key" });
-  db.createObjectStore("models", { keyPath: "modelId" });
+function upgrade(db: IDBDatabase, oldVersion: number): void {
+  if (oldVersion < 1) {
+    const bundles = db.createObjectStore("bundles", { keyPath: "id" });
+    bundles.createIndex("createdAt", "createdAt");
+    bundles.createIndex("title", "title");
+    const chunks = db.createObjectStore("chunks", { keyPath: ["bundleId", "index"] });
+    chunks.createIndex("bundleId", "bundleId");
+    const chats = db.createObjectStore("chats", { keyPath: "id", autoIncrement: true });
+    chats.createIndex("lessonId", "lessonId");
+    const peers = db.createObjectStore("peers", { keyPath: "peerId" });
+    peers.createIndex("lastSeen", "lastSeen");
+    db.createObjectStore("stats", { keyPath: "key" });
+    db.createObjectStore("models", { keyPath: "modelId" });
+  }
+  if (oldVersion < 2) {
+    const flashcards = db.createObjectStore("flashcards", { keyPath: "cardId" });
+    flashcards.createIndex("lessonId", "lessonId");
+  }
 }
 
 let backendPromise: Promise<Backend> | null = null;
@@ -176,7 +183,7 @@ function getBackend(): Promise<Backend> {
     try {
       const db = await new Promise<IDBDatabase>((resolve, reject) => {
         const open = indexedDB.open(DB_NAME, DB_VERSION);
-        open.onupgradeneeded = () => upgrade(open.result);
+        open.onupgradeneeded = (event) => upgrade(open.result, (event as IDBVersionChangeEvent).oldVersion);
         open.onsuccess = () => resolve(open.result);
         open.onerror = () => reject(open.error ?? new Error("indexedDB.open failed"));
         open.onblocked = () => reject(new Error("indexedDB.open blocked"));
@@ -379,6 +386,46 @@ export async function putModel(model: ModelRecord): Promise<void> {
 
 export async function getModels(): Promise<ModelRecord[]> {
   return (await getBackend()).getAll<ModelRecord>("models");
+}
+
+// ---------------------------------------------------------------------------
+// Flashcard progress tracking
+// ---------------------------------------------------------------------------
+
+export interface FlashcardProgressRecord {
+  cardId: string;
+  lessonId: string;
+  lastReviewed: number;
+  timesCorrect: number;
+  timesWrong: number;
+  mastered: boolean;
+}
+
+/** Update flashcard progress after a review. Three consecutive correct reviews mark a card mastered. */
+export async function updateFlashcardProgress(cardId: string, lessonId: string, correct: boolean): Promise<FlashcardProgressRecord> {
+  const be = await getBackend();
+  const existing = await be.get<FlashcardProgressRecord>("flashcards", cardId);
+  const timesCorrect = correct ? (existing?.timesCorrect ?? 0) + 1 : 0;
+  const timesWrong = correct ? (existing?.timesWrong ?? 0) : (existing?.timesWrong ?? 0) + 1;
+
+  const record: FlashcardProgressRecord = {
+    cardId,
+    lessonId,
+    lastReviewed: Date.now(),
+    timesCorrect,
+    timesWrong,
+    mastered: correct && timesCorrect >= 3,
+  };
+
+  await be.put("flashcards", record);
+  notify();
+  return record;
+}
+
+/** Get all flashcard progress for a lesson */
+export async function getFlashcardProgress(lessonId: string): Promise<FlashcardProgressRecord[]> {
+  const be = await getBackend();
+  return be.getAllByIndex<FlashcardProgressRecord>("flashcards", "lessonId", lessonId);
 }
 
 // ---------------------------------------------------------------------------
