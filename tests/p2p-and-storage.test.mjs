@@ -18,6 +18,8 @@ const p2p = await import(here("../lib/agents/p2p.ts"));
 const { generateLesson } = await import(here("../lib/agents/lesson.ts"));
 const db = await import(here("../lib/db/index.ts"));
 const { SAMPLE_BUNDLES } = await import(here("../lib/sample-bundles.ts"));
+const { generateFlashcards, sortByPriority } = await import(here("../lib/flashcards.ts"));
+const { resolveRouteId } = await import(here("../lib/client/route-id.ts"));
 
 const { P2PAgent, encodeBundleToken, decodeBundleToken, parseBundleText, isValidManifest, TOKEN_PREFIX, CHANNEL_NAME } = p2p;
 
@@ -417,6 +419,93 @@ await test("db: updateBundleReviewStatus recomputes the manifest hash and migrat
   assert.equal(await verifyBundle(back), true);
 
   assert.equal(await db.updateBundleReviewStatus("no-such-bundle", "reviewed"), undefined);
+});
+
+// ---------- Flashcards, progress, and route-id resolution ----------
+await test("generateFlashcards cleans markdown/HTML while keeping math parentheses, and sortByPriority orders correctly", () => {
+  const sample = SAMPLE_BUNDLES[0].lesson;
+  const cards = generateFlashcards(sample);
+  assert.ok(cards.length >= 6, `expected flashcards from sample lesson, got ${cards.length}`);
+  for (const c of cards) {
+    assert.doesNotMatch(c.question, /\*\*|^\s*#{1,6}\s|<[^>]+>/m);
+    assert.doesNotMatch(c.answer, /\*\*|^\s*#{1,6}\s|<[^>]+>/m);
+  }
+  const sec1 = cards.find((c) => c.id === `${sample.id}-section-rate-of-change`);
+  assert.ok(sec1, "section card exists");
+  assert.ok(sec1.answer.includes("100 / 2 = 50 km/h"), `expected clean prose answer, got: ${sec1.answer}`);
+  assert.doesNotMatch(sec1.answer, /  /, "sentences should be joined with single spaces");
+
+  const dirtyLesson = {
+    id: "dirty",
+    title: "Dirty",
+    objectives: ["Understand **rate** of change with [docs](https://example.com)"],
+    sections: [
+      {
+        id: "s1",
+        heading: "## What is **f(x)**?",
+        markdown: "<b>Warning</b>: Compute `(f(x + h) - f(x)) / h` for *smooth* curves.\n\n| h | val |\n| --- | --- |\n| 1 | 2 |",
+        diagramIds: [],
+      },
+    ],
+    practice: [{ question: "**Solve** `2 * x = 10`", answer: "## Steps\nDivide by 2 to get **x = 5**." }],
+    summary: "Summary",
+  };
+  const cleaned = generateFlashcards(dirtyLesson);
+  assert.ok(cleaned.length >= 2);
+  for (const c of cleaned) {
+    assert.doesNotMatch(c.question, /\*\*|##|`|<b>|<\/b>/);
+    assert.doesNotMatch(c.answer, /\*\*|##|`|<b>|<\/b>|https:\/\/example\.com|\|/);
+  }
+  assert.ok(cleaned[0].answer.includes("(f(x + h) - f(x)) / h"));
+
+  // Priority: unreviewed first, then reviewed (older/wrong-heavy before recent), mastered last
+  const [c0, c1, c2] = cards;
+  const now = Date.now();
+  const progress = new Map([
+    [c0.id, { cardId: c0.id, lessonId: sample.id, lastReviewed: now - 1000, timesCorrect: 3, timesWrong: 0, mastered: true }],
+    [c1.id, { cardId: c1.id, lessonId: sample.id, lastReviewed: now - 60_000, timesCorrect: 1, timesWrong: 2, mastered: false }],
+  ]);
+  const sorted = sortByPriority([c0, c1, c2], progress);
+  assert.equal(sorted[0].id, c2.id, "unreviewed card must come first");
+  assert.equal(sorted[1].id, c1.id, "reviewed unmastered card comes next");
+  assert.equal(sorted[2].id, c0.id, "mastered card must come last");
+});
+
+await test("db: updateFlashcardProgress tracks streaks, resets on wrong, and masters on 3 consecutive correct", async () => {
+  const lessonId = "calculus-derivatives";
+  const cardId = `${lessonId}-section-rate-of-change`;
+  await db.updateFlashcardProgress(cardId, lessonId, true);
+  await db.updateFlashcardProgress(cardId, lessonId, false); // wrong resets streak
+  let rows = await db.getFlashcardProgress(lessonId);
+  let rec = rows.find((r) => r.cardId === cardId);
+  assert.ok(rec);
+  assert.equal(rec.timesCorrect, 0);
+  assert.equal(rec.timesWrong, 1);
+  assert.equal(rec.mastered, false);
+
+  await db.updateFlashcardProgress(cardId, lessonId, true);
+  await db.updateFlashcardProgress(cardId, lessonId, true);
+  await db.updateFlashcardProgress(cardId, lessonId, true);
+  rows = await db.getFlashcardProgress(lessonId);
+  rec = rows.find((r) => r.cardId === cardId);
+  assert.ok(rec);
+  assert.equal(rec.timesCorrect, 3);
+  assert.equal(rec.timesWrong, 1);
+  assert.equal(rec.mastered, true, "3 consecutive correct must master card even after an earlier wrong answer");
+});
+
+await test("resolveRouteId supports flashcards and prefers window.location.pathname on SW shell mismatch", () => {
+  assert.equal(resolveRouteId("flashcards", "calculus-derivatives"), "calculus-derivatives");
+  assert.equal(resolveRouteId("flashcards", "cs%2Dbinary%2Dsearch"), "cs-binary-search");
+  const prevWindow = globalThis.window;
+  try {
+    globalThis.window = { location: { pathname: "/flashcards/biology-photosynthesis-atp" } };
+    assert.equal(resolveRouteId("flashcards", "calculus-derivatives"), "biology-photosynthesis-atp");
+    assert.equal(resolveRouteId("flashcards", undefined), "biology-photosynthesis-atp");
+  } finally {
+    if (prevWindow === undefined) delete globalThis.window;
+    else globalThis.window = prevWindow;
+  }
 });
 
 // Restore warnings for the summary line, then exit explicitly: BroadcastChannel handles can keep Node alive.

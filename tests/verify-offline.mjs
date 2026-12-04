@@ -84,7 +84,17 @@ async function main() {
   await startServer();
   console.log(`Verifying ${BASE}\n`);
 
-  const pages = ["/", "/create", "/library", "/lesson/calculus-derivatives", "/tutor/calculus-derivatives", "/share", "/savings", "/mcp"];
+  const pages = [
+    "/",
+    "/create",
+    "/library",
+    "/lesson/calculus-derivatives",
+    "/tutor/calculus-derivatives",
+    "/flashcards/calculus-derivatives",
+    "/share",
+    "/savings",
+    "/mcp",
+  ];
   for (const p of pages) {
     await check(`GET ${p} -> 200`, async () => {
       const r = await get(p);
@@ -127,7 +137,7 @@ async function main() {
     assert.match(js, /addEventListener\("fetch"/);
     assert.match(js, /addEventListener\("message"/);
     assert.match(js, /CACHE_URLS/);
-    assert.match(js, /\(lesson\|tutor\)/, "CACHE_URLS must be limited to lesson and tutor routes");
+    assert.match(js, /\(lesson\|tutor\|flashcards\)/, "CACHE_URLS must be limited to lesson, tutor, and flashcards routes");
   });
 
   await check("POST /api/transcript (topic) -> deterministic transcript, no network needed", async () => {
