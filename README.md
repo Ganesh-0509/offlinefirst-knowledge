@@ -12,7 +12,7 @@ Lessons about 1000x smaller than video, readable with no connection, tutored by 
 
 **Live App:** [https://offlinefirst-knowledge.vercel.app](https://offlinefirst-knowledge.vercel.app/) · **Repository:** [https://github.com/Ganesh-0509/offlinefirst-knowledge](https://github.com/Ganesh-0509/offlinefirst-knowledge)
 
-Try it live: [Sample Calculus Lesson](https://offlinefirst-knowledge.vercel.app/lesson/calculus-derivatives) · [Offline AI Tutor](https://offlinefirst-knowledge.vercel.app/tutor/calculus-derivatives) · [Generate from YouTube/Wiki](https://offlinefirst-knowledge.vercel.app/create) · [P2P Share](https://offlinefirst-knowledge.vercel.app/share) · [MCP Workbench](https://offlinefirst-knowledge.vercel.app/mcp)
+Try it live: [Sample Calculus Lesson](https://offlinefirst-knowledge.vercel.app/lesson/calculus-derivatives) · [Flashcards](https://offlinefirst-knowledge.vercel.app/flashcards/calculus-derivatives) · [Offline AI Tutor](https://offlinefirst-knowledge.vercel.app/tutor/calculus-derivatives) · [Generate from YouTube/Wiki](https://offlinefirst-knowledge.vercel.app/create) · [P2P Share](https://offlinefirst-knowledge.vercel.app/share) · [MCP Workbench](https://offlinefirst-knowledge.vercel.app/mcp)
 
 Reviewing this project? Start with [docs/JUDGES.md](docs/JUDGES.md) (60-second verification path) and [docs/KIRO_USAGE.md](docs/KIRO_USAGE.md) (how Kiro was used).
 
@@ -49,7 +49,7 @@ The ratio is computed for every lesson (`sourceBytes / packageBytes`), not claim
 | --- | --- | --- |
 | **4 bundled STEM lessons (gzipped)** | `2,729 B – 3,267 B` (`6,805 B – 8,778 B` raw) | `lib/sample-bundles.ts` |
 | **Inline SVG diagram sizes** | `675 B – 1,812 B` in samples (strict `< 4 KB` cap) | `lib/agents/diagram.ts` |
-| **0.5 Mbps / 100 ms cold load (Chrome CDP)** | `2.87 s` `load`, `3.30 s` readable (`161 KB` wire) | `npm run verify:browser` |
+| **0.5 Mbps / 100 ms cold load (Chrome CDP)** | `2.91 s` `load`, `3.47 s` readable (`169 KB` wire) | `npm run verify:browser` |
 | **Automated verification suite** | `7/7` PBT (`60` trials each), `21/21` unit, `19/19` HTTP E2E, `3/3` Chrome E2E | `.github/workflows/ci.yml` |
 
 ## The Frankenstein Architecture
